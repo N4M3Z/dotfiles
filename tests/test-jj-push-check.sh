@@ -69,6 +69,14 @@ expect 0 'the alias pushes a clean bookmark' alias_push -b main
 expect 0 'that bookmark reached the remote' on_origin refs/heads/main
 expect 0 'nothing to push passes' check -b main
 
+# jj names the workspace for the alias, so the shell can stand anywhere.
+echo flag > "${work}/flag.txt"
+commit 'a commit pushed from another folder'
+bookmark create elsewhere -r @-
+expect 0 'the alias takes a repository flag from another folder' \
+    bash -c "cd '$tmp' && jj -R '$work' push -b elsewhere"
+expect 0 'that bookmark reached the remote' on_origin refs/heads/elsewhere
+
 cp "${tmp}/key" "${work}/deploy.key"
 commit 'a commit with a private key'
 expect 1 'a revision pushed by change id is scanned' check --change @-

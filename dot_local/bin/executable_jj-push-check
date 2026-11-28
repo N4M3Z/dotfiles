@@ -16,7 +16,8 @@ set -uo pipefail
 
 stop() { echo "jj-push-check: $1" >&2; exit 1; }
 
-cd "$(jj workspace root)" || exit 1
+# jj names the workspace when it runs this file through the alias.
+cd "${JJ_WORKSPACE_ROOT:-$(jj workspace root)}" || exit 1
 
 plan="$(jj git push --dry-run "$@" 2>&1)" || { printf '%s\n' "${plan}" >&2; exit 1; }
 
