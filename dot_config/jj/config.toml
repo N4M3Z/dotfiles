@@ -19,7 +19,11 @@ key = "0x29DD2145CE7A818929459B2649F08103D3DA399E"
 git-sign-on-push = "none()"
 
 [aliases]
-push = ["util", "exec", "--", "bash", "-c", "cd \"$(jj workspace root)\" && if [ -x .githooks/jj-push ]; then exec .githooks/jj-push \"$@\"; else exec jj git push \"$@\"; fi", "jj-push"]
+# jj runs no git hooks, so the checks run here. jj-push-check scans the new
+# commits for secrets in every repository, and runs prek where a repository
+# has a check configuration and no push script. Then the repository's own
+# .githooks/jj-push takes the push, or a plain push where it has none.
+push = ["util", "exec", "--", "bash", "-c", "cd \"$(jj workspace root)\" && \"$HOME/.local/bin/jj-push-check\" \"$@\" && if [ -x .githooks/jj-push ]; then exec .githooks/jj-push \"$@\"; else exec jj git push \"$@\"; fi", "jj-push"]
 # Move the nearest ancestor bookmark up to @- , ready to push.
 tug = ["bookmark", "move", "--from", "closest_bookmark(@-)", "--to", "@-"]
 

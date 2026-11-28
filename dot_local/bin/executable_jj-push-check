@@ -1,0 +1,79 @@
+#!/bin/bash
+# Push checks for every jj repository. jj runs no git hooks, so the `push` alias
+# in dot_config/jj/config.toml runs this file first, in each repository.
+#
+# Usage: jj-push-check [the arguments of jj git push]
+# Exits zero when the push may go, and non-zero when it must stop.
+#
+# A dry run names the commit each bookmark moves to. gitleaks scans the commits
+# under it that the remote does not have yet. A repository with a check
+# configuration and no .githooks/jj-push gets its pre-push checks from prek
+# here. Where that push script exists, the alias runs it next, and the script
+# runs the repository's own checks. A missing tool stops the push, because a
+# check that did not run proves nothing.
+# Source: https://github.com/N4M3Z/dotfiles
+set -uo pipefail
+
+stop() { echo "jj-push-check: $1" >&2; exit 1; }
+
+cd "$(jj workspace root)" || exit 1
+
+plan="$(jj git push --dry-run "$@" 2>&1)" || { printf '%s\n' "${plan}" >&2; exit 1; }
+
+# The dry run names the remote, then prints one indented line for each ref the
+# push changes:
+#   Changes to push to origin:
+#     bookmark: main [move forward from 91efdf020fc5 to 566521165ed0]
+#     bookmark: feature [add to de7f96ca5e21]
+#     bookmark: old [delete from 566521165ed0]
+# A deletion sends no commit. A line this script cannot read stops the push.
+remote=""
+heads=""
+while IFS= read -r line; do
+    case "${line}" in
+        "Changes to push to "*":")
+            remote="${line#Changes to push to }"
+            remote="${remote%:}"
+            ;;
+        "  "*": "*" [delete from "*"]") ;;
+        "  "*": "*" ["*" to "*"]")
+            head="${line##* to }"
+            head="${head%]}"
+            [[ "${head}" =~ ^[0-9a-f]+$ ]] || stop "cannot read this line of the push plan: ${line}"
+            heads="${heads} ${head}"
+            ;;
+        "  "*) stop "cannot read this line of the push plan: ${line}" ;;
+        *) ;;
+    esac
+done <<<"${plan}"
+
+# Nothing to send, or only deletions.
+[[ -n "${heads}" ]] || exit 0
+[[ "${remote}" =~ ^[A-Za-z0-9._/-]+$ ]] || stop "cannot read the remote in the push plan"
+
+command -v gitleaks >/dev/null 2>&1 || stop "gitleaks is not installed, so the push cannot be checked"
+
+# The scan leaves out what this remote already holds. A copy on another remote
+# does not excuse the scan: a private remote can hold what a public one must
+# never receive.
+held="$(jj log --no-graph -r "heads(remote_bookmarks(remote=exact:\"${remote}\")) ~ root()" \
+    -T 'commit_id ++ "\n"')" || stop "cannot list the commits that ${remote} holds"
+log_opts="${heads# }"
+[[ -z "${held}" ]] || log_opts="${log_opts} --not ${held//$'\n'/ }"
+
+# A workspace that is not colocated keeps its git repository inside .jj.
+git_dir="$(jj git root)" || exit 1
+
+status=0
+GIT_DIR="${git_dir}" gitleaks git --no-banner --redact --log-opts "${log_opts}" . || status=1
+
+for config in prek.toml .pre-commit-config.yaml; do
+    # The repository's own push script runs these checks itself.
+    [[ -x .githooks/jj-push ]] && break
+    [[ -f "${config}" ]] || continue
+    command -v prek >/dev/null 2>&1 || stop "${config} needs prek, which is not installed"
+    prek run --all-files --stage pre-push || status=1
+    break
+done
+
+exit "${status}"

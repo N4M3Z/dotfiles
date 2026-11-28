@@ -91,9 +91,10 @@ destructive_patterns:
     description: jj git push runs no hooks. Use the jj push alias.
     explanation: |
       jj runs no git hooks, so `jj git push` sends the bookmark without the
-      repository's push checks. The `push` alias runs .githooks/jj-push
-      where a repository has one, and falls back to `jj git push` where it
-      does not. Run `jj push` with the same arguments.
+      repository's push checks. The `push` alias scans the new commits for
+      secrets in every repository. Then it runs .githooks/jj-push where a
+      repository has one, and prek where it has only a check configuration.
+      Run `jj push` with the same arguments.
 
 safe_patterns:
   - name: jj-git-push-dry-run
