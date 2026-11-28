@@ -14,7 +14,18 @@
     "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1",
     "BASH_DEFAULT_TIMEOUT_MS": "180000",
     "BASH_MAX_TIMEOUT_MS": "900000",
-    "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB": "1",
+    {{- /*
+    The subprocess scrub stays off (2026-11-28). With it on, Claude Code
+    prints "Permission mode forced to default" and drops the mode a session
+    asked for. T3 Code's full-access and auto-approve modes then ask before
+    each command, as do headless rune run sessions (428 refusals in the
+    2026-10-22 stall note). The scrub strips credentials from the
+    environment of Bash commands, hooks and stdio MCP servers. With it off,
+    those subprocesses can read the hub token that T3 Code passes as
+    ANTHROPIC_AUTH_TOKEN. The sandbox's denyRead list covers files, not
+    environment variables.
+    */}}
+    "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB": "0",
     "DATABASE_URL": "postgresql://localhost:5432/memex",
     "CLAUDE_CODE_ENABLE_TELEMETRY": "1",
     "CLAUDE_CODE_ENHANCED_TELEMETRY_BETA": "1",
