@@ -15,15 +15,12 @@
     "BASH_DEFAULT_TIMEOUT_MS": "180000",
     "BASH_MAX_TIMEOUT_MS": "900000",
     {{- /*
-    The subprocess scrub stays off (2026-11-28). With it on, Claude Code
-    prints "Permission mode forced to default" and drops the mode a session
-    asked for. T3 Code's full-access and auto-approve modes then ask before
-    each command, as do headless rune run sessions (428 refusals in the
-    2026-10-22 stall note). The scrub strips credentials from the
-    environment of Bash commands, hooks and stdio MCP servers. With it off,
-    those subprocesses can read the hub token that T3 Code passes as
-    ANTHROPIC_AUTH_TOKEN. The sandbox's denyRead list covers files, not
-    environment variables.
+    Never turn the subprocess scrub on. With it on, Claude Code forces the
+    default permission mode in every session, so auto mode and full access
+    cannot run (tested on 2.1.332, 2026-11-29). Keep keys out of the
+    environment instead: a launcher gives Claude Code an apiKeyHelper, not
+    ANTHROPIC_AUTH_TOKEN. tests/test-claude-settings.sh fails on any other
+    value.
     */}}
     "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB": "0",
     "DATABASE_URL": "postgresql://localhost:5432/memex",
