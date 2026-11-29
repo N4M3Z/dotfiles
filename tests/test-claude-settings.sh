@@ -1,11 +1,13 @@
 #!/bin/bash
-# The rendered Claude Code settings keep the claude.ai plugin sync off.
+# The rendered Claude Code settings keep the claude.ai plugin sync off and the
+# subprocess scrub off.
 #
 # Claude Code loads the plugins enabled on the claude.ai account in every
-# session, and their MCP servers ask for a sign-in at every start. The modify
-# script rebuilds settings.json from the template at each apply, so the
-# template must hold syncClaudeAiPlugins false, even when the live file says
-# otherwise.
+# session, and their MCP servers ask for a sign-in at every start. With the
+# subprocess scrub on, Claude Code forces the default permission mode, so
+# auto mode and full access cannot run. The modify script rebuilds
+# settings.json from the template at each apply, so the template must hold
+# both values, even when the live file says otherwise.
 # Source: https://github.com/N4M3Z/dotfiles
 
 set -o pipefail
@@ -28,6 +30,17 @@ for live in '' '{"syncClaudeAiPlugins": true}'; do
         echo "PASS: the settings turn the claude.ai plugin sync off (live: ${live:-none})"
     else
         echo "FAIL: the settings leave the claude.ai plugin sync on (live: ${live:-none})"
+        failures=$((failures + 1))
+    fi
+done
+
+# The second live file is one where the scrub was turned on by hand.
+for live in '' '{"env": {"CLAUDE_CODE_SUBPROCESS_ENV_SCRUB": "1"}}'; do
+    if printf '%s' "${live}" | bash "${WORKDIR}/modify.sh" \
+        | jq -e '.env.CLAUDE_CODE_SUBPROCESS_ENV_SCRUB == "0"' >/dev/null; then
+        echo "PASS: the settings keep the subprocess scrub off (live: ${live:-none})"
+    else
+        echo "FAIL: the settings turn the subprocess scrub on, which forces the default permission mode (live: ${live:-none})"
         failures=$((failures + 1))
     fi
 done
