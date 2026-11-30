@@ -83,6 +83,12 @@ jobs:
             - name: Test SSH config
               run: bash tests/test-ssh-config.sh
 
+            - name: Test authorized keys
+              run: bash tests/test-authorized-keys.sh
+
+            - name: Test SSH prompt context
+              run: bash tests/test-ssh-context.sh
+
             - name: Test Claude settings
               run: bash tests/test-claude-settings.sh
 

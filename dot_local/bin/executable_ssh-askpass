@@ -1,0 +1,125 @@
+#!/bin/bash
+# Answers the prompts that OpenSSH sends to an askpass program, and says what
+# each one is for. dot_zshenv sets SSH_ASKPASS to this file and
+# SSH_ASKPASS_REQUIRE=force, so ssh, ssh-add, and ssh-keygen send every
+# passphrase and PIN prompt here, with or without a terminal.
+#
+# Usage: ssh-askpass <prompt>
+# Prints the answer on stdout. Exits non-zero when the owner cancels.
+#
+# OpenSSH sets SSH_ASKPASS_PROMPT to the kind of prompt (readpass.c):
+#   unset     a question with a typed answer, such as "Enter PIN for ...".
+#   confirm   a yes or no question. Exit zero means yes.
+#   none      a notice with no answer, such as "Confirm user presence for
+#             key ...". ssh ends this program when the touch is done.
+# Each prompt starts with SSH_PROMPT_CONTEXT, the line that ~/.local/bin/ssh
+# makes: where the connection goes and which program asked. The line belongs
+# to one ssh, the process that SSH_PROMPT_CONTEXT_PID names. ssh starts this
+# program itself, so a prompt from any other process has no line: a program
+# that did not start through that file, or an ssh that only inherited the
+# line, such as the inner ssh of ProxyJump.
+#
+# On a Mac at its own screen the prompt is a dialog. The prompt goes to the
+# terminal in a remote session, on a system without osascript, and when the
+# dialog fails or gets no answer in two minutes. A dialog fails in an account
+# with no screen session. It gets no answer when the owner is at a terminal
+# far from the screen, such as a tmux pane that started at the screen.
+# Source: https://github.com/N4M3Z/dotfiles
+
+prompt="${1:-}"
+kind="${SSH_ASKPASS_PROMPT:-}"
+context="${SSH_PROMPT_CONTEXT:-}"
+[[ "${SSH_PROMPT_CONTEXT_PID:-}" == "${PPID}" ]] || context=""
+text="${prompt}"
+[[ -n "${context}" ]] && text="${context}"$'\n\n'"${prompt}"
+
+# The owner types "yes" to accept a host key, and should see it.
+[[ -z "${kind}" && "${prompt}" == *"(yes/no"* ]] && kind="visible"
+
+# show_dialog: become osascript, so call it only in a subshell. The text is an
+# argument, never part of the script, so no prompt can break or change the
+# script. The script prints "cancel", "timeout", "yes", or "answer:" and the
+# typed text. Every other error ends osascript with no such word.
+show_dialog() {
+    exec osascript - "${text}" "${kind}" <<'APPLESCRIPT'
+on run argv
+    set promptText to item 1 of argv
+    set promptKind to item 2 of argv
+    try
+        if promptKind is "none" then
+            set reply to display dialog promptText with title "ssh" buttons {"OK"} default button "OK" giving up after 120
+            if gave up of reply then error "timeout"
+            return "done"
+        end if
+        if promptKind is "confirm" then
+            set reply to display dialog promptText with title "ssh" buttons {"Cancel", "OK"} default button "OK" cancel button "Cancel" giving up after 120
+        else if promptKind is "visible" then
+            set reply to display dialog promptText with title "ssh" default answer "" giving up after 120
+        else
+            set reply to display dialog promptText with title "ssh" default answer "" with hidden answer giving up after 120
+        end if
+    on error errorText number errorNumber
+        if errorNumber is -128 then return "cancel"
+        error errorText number errorNumber
+    end try
+    if gave up of reply then return "timeout"
+    if promptKind is "confirm" then return "yes"
+    return "answer:" & text returned of reply
+end run
+APPLESCRIPT
+}
+
+if [[ -z "${SSH_CONNECTION:-}" ]] && command -v osascript >/dev/null 2>&1; then
+    if [[ "${kind}" == "none" ]]; then
+        # ssh ends this program when the touch is done. The dialog must close
+        # then, so it runs beside this program, which ends it.
+        show_dialog >/dev/null 2>&1 &
+        dialog=$!
+        trap 'kill "${dialog}" 2>/dev/null; exit 0' TERM
+        wait "${dialog}" && exit 0
+        trap - TERM
+    else
+        reply="$(show_dialog 2>/dev/null)"
+        case "${reply}" in
+            answer:*) printf '%s\n' "${reply#answer:}"; exit 0 ;;
+            yes) exit 0 ;;
+            cancel) exit 1 ;;
+        esac
+    fi
+fi
+
+if ! { : >/dev/tty; } 2>/dev/null; then
+    echo "ssh-askpass: no dialog and no terminal for: ${context:+${context}: }${prompt}" >&2
+    exit 1
+fi
+exec 3<>/dev/tty
+# ~/.local/bin/ssh already wrote the line when stderr is the terminal.
+[[ -n "${context}" && ! -t 2 ]] && printf '%s\n' "${context}" >&3
+case "${kind}" in
+    none)
+        printf '%s\n' "${prompt}" >&3
+        ;;
+    confirm)
+        printf '%s [y/N] ' "${prompt}" >&3
+        read -r -u 3 answer
+        [[ "${answer}" == [yY]* ]]
+        ;;
+    visible)
+        printf '%s' "${prompt}" >&3
+        read -r -u 3 answer || exit 1
+        printf '%s\n' "${answer}"
+        ;;
+    *)
+        # Echo goes off before the prompt shows, so a PIN typed at once is
+        # never shown, and comes back however this program ends.
+        saved="$(stty -g <&3 2>/dev/null)"
+        [[ -n "${saved}" ]] && trap 'stty "${saved}" <&3 2>/dev/null' EXIT
+        # bash runs the EXIT trap on a signal only when the signal is caught.
+        trap 'exit 1' INT TERM HUP
+        stty -echo <&3 2>/dev/null
+        printf '%s' "${prompt}" >&3
+        read -r -u 3 answer || exit 1
+        printf '\n' >&3
+        printf '%s\n' "${answer}"
+        ;;
+esac

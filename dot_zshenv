@@ -12,11 +12,11 @@ fi
 export SSH_ASKPASS_REQUIRE=force
 
 # OpenSSH's compiled-in default ssh-askpass path resolves to an empty
-# /opt/homebrew/Cellar/openssh/<ver>/libexec/ when brew openssh is installed; the
-# actual binary lives at /opt/homebrew/bin/ssh-askpass instead. Point the var
-# there explicitly so non-interactive subprocesses (Claude Code Bash tool, CI
-# runners, cron) can sign commits without the askpass exec failing.
-export SSH_ASKPASS=/opt/homebrew/bin/ssh-askpass
+# /opt/homebrew/Cellar/openssh/<ver>/libexec/ when brew openssh is installed, so
+# the variable names the program. ~/.local/bin/ssh-askpass shows each prompt in
+# a dialog, under the line that ~/.local/bin/ssh makes: where the connection
+# goes and which program asked.
+export SSH_ASKPASS="${HOME}/.local/bin/ssh-askpass"
 
 # cmux claude-teams truecolor. Scoped to cmux panes (CMUX_SURFACE_ID is set
 # per pane) so this never leaks into remote shells reached via ssh, where

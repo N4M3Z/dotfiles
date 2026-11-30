@@ -10,6 +10,7 @@ Each source path encodes its target via chezmoi prefixes. `dot_` becomes a leadi
 dotfiles/
 ├── .chezmoi.toml.tmpl            → ~/.config/chezmoi/chezmoi.toml (private values, via chezmoi init)
 ├── .chezmoidata/private.yaml     public placeholders for the private values
+├── .chezmoidata/ssh.yaml         public keys for ~/.ssh/authorized_keys
 ├── .chezmoiexternal.toml         clones github.com/N4M3Z/dotzsh into ~/.zsh
 ├── .chezmoiignore                ignores README.md and docs/
 ├── dot_zshrc                     → ~/.zshrc
@@ -36,6 +37,7 @@ dotfiles/
 │   └── hooks/executable_dcg-pre-shell.sh → ~/.cursor/hooks/dcg-pre-shell.sh
 ├── private_dot_ssh/              → ~/.ssh/ (mode 700)
 │   ├── private_config            → ~/.ssh/config (mode 600)
+│   ├── modify_private_authorized_keys → ~/.ssh/authorized_keys (mode 600, keys added, none removed)
 │   ├── symlink_hosts.tmpl        → ~/.ssh/hosts symlink to dotfiles-private
 │   └── symlink_vendor.tmpl       → ~/.ssh/vendor symlink to dotfiles-private
 └── docs/                         not deployed
@@ -104,6 +106,26 @@ On Windows the harness templates merge through chezmoi templates instead of jq (
 ## Private host blocks
 
 Sensitive SSH host configuration lives in a separate `dotfiles-private` repo at `~/Developer/N4M3Z/dotfiles-private/ssh/{hosts,vendor}`. The two `symlink_*.tmpl` files under `private_dot_ssh/` create `~/.ssh/hosts` and `~/.ssh/vendor` symlinks pointing into that repo. OpenSSH's `Include` directive silently skips broken symlinks, so a Mac without `dotfiles-private` cloned loses only the private hosts. Everything else still works.
+
+## Authorized keys
+
+`.chezmoidata/ssh.yaml` lists the public keys that may log in to each account these dotfiles deploy to. `private_dot_ssh/modify_private_authorized_keys` adds each key to `~/.ssh/authorized_keys` when no active line holds it, and keeps every other line as it is. A `cert-authority` line and a line with a forced `command=` do not hold the key, because neither gives a plain login. When `authorized_keys` is a symbolic link, chezmoi puts a regular file with the same lines in its place and leaves the link's target as it is. chezmoi never removes a key: to take one away, delete it from the data file and from each machine's file. A public key is no secret, so the list is public data and not a private value. Each comment names the key's role, such as `owner-yubikey`, and never a person or an address.
+
+On Windows the same template writes the user's own `~/.ssh/authorized_keys`. sshd there reads `C:\ProgramData\ssh\administrators_authorized_keys` for an account in the Administrators group. That file needs an administrator, so it belongs to [runedeck/provision][PROVISION]. `tests/test-authorized-keys.sh` applies the template into scratch homes.
+
+## SSH prompt context
+
+When ssh asks for the YubiKey PIN or a touch, one line says where the connection goes and which program asked:
+
+```text
+ssh to git@github.com for: git push origin (jj git push < jj push)
+```
+
+`~/.local/bin/ssh` makes the line and then becomes the real ssh. `~/.local/bin` leads `PATH`, and git and jj start `ssh` from `PATH`, so they use it too. The line goes to the terminal when stderr is one, which is where ssh writes its touch request, unless ssh runs with `-q`. `SSH_ASKPASS_REQUIRE=force` (`dot_zshenv`) sends every PIN and passphrase prompt to `~/.local/bin/ssh-askpass`, which shows the line above the prompt in a dialog. It asks on the terminal in a remote session, and when the dialog fails or gets no answer in two minutes.
+
+The wrapper reads the destination from `ssh -G`, which reads the configuration as ssh does. Each `Match exec` command and each DNS lookup of `CanonicalizeHostname` then runs two times for one connection.
+
+The line is a hint and not proof. A program that starts ssh by its full path gets a prompt with no line, and so do `ssh-add`, `ssh-keygen`, and the inner ssh of `ProxyJump`. A program can also name itself as it likes. A command sandbox that hides other processes or the dialog commands from AppleScript leaves the programs out, or stops the dialog. `tests/test-ssh-context.sh` runs both files against stub programs.
 
 ## Private values
 

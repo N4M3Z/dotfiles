@@ -131,6 +131,13 @@ foreach ($target in $harnesses.Keys) {
     $text = if (Test-Path -LiteralPath $file) { Get-Content -LiteralPath $file -Raw } else { '' }
     Write-Result ($text -and $text -notmatch '~/Developer') "$target names no ~/Developer path"
 }
+# The same template as on a Mac adds the keys of .chezmoidata/ssh.yaml to the user's own file.
+$keysPath = Join-Path $scratch '.ssh/authorized_keys'
+$keys = if (Test-Path -LiteralPath $keysPath) { Get-Content -LiteralPath $keysPath -Raw } else { '' }
+Write-Result ($keys -match '(?m)^sk-ssh-ed25519@openssh\.com \S+ owner-yubikey$') '.ssh/authorized_keys holds the owner key'
+foreach ($absent in '.local/bin/ssh', '.local/bin/ssh-askpass') {
+    Write-Result (-not (Test-Path -LiteralPath (Join-Path $scratch $absent))) "skips $absent"
+}
 $gitconfig = if (Test-Path -LiteralPath (Join-Path $scratch '.gitconfig')) { Get-Content -LiteralPath (Join-Path $scratch '.gitconfig') -Raw } else { '' }
 Write-Result ($gitconfig -match '(?s)\[include\]\s*path = ~/.config/git/provision.gitconfig\s*$') '.gitconfig ends with the machine include'
 
