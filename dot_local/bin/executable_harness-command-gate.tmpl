@@ -4,7 +4,7 @@
 # Muse Code runs it before each bash call (dot_config/muse/modify_settings.json.tmpl).
 # Muse sends Claude's hook payload on stdin and obeys Claude's answer:
 # permissionDecision "deny" blocks the call, and "ask" goes to the owner instead
-# of the AI reviewer. Without this gate, `git push` and `gh pr create` would go
+# of the AI reviewer. Without this gate, `git push` and `gh pr close` would go
 # to the reviewer, which can approve them on its own.
 #
 # The rules are the Bash(...) entries of permissions.ask and permissions.deny in

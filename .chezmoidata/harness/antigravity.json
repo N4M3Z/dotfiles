@@ -47,7 +47,10 @@
           "command(gh search)",
           "read_file(~/.config/agent-gh/)",
           "read_url(github.com)",
-          "read_url(api.github.com)"
+          "read_url(api.github.com)",
+          "command(gh pr create)",
+          "command(gh pr edit)",
+          "command(gh pr merge)"
         ],
         "ask": [
           "command(*)",
@@ -55,17 +58,14 @@
           "execute_url(*)",
           "mcp(*)",
           "command(gh api)",
-          "command(gh pr edit)",
           "command(gh pr comment)",
           "command(gh pr review)",
-          "command(gh pr create)",
           "command(gh run rerun)",
           "command(gh workflow run)"
         ],
         "deny": [
           "command(git push --force)",
           "command(git push -f)",
-          "command(gh pr merge)",
           "command(gh repo delete)",
           "command(gh auth token)",
           "command(gh auth login)",

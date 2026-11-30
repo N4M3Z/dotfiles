@@ -191,7 +191,16 @@
           "Bash(rtk proxy gh pr edit *)",
           "Bash(rtk proxy gh pr ready *)",
           "Bash(rtk proxy gh pr update-branch *)",
-          "Bash(rtk proxy gh pr merge *)"
+          "Bash(rtk proxy gh pr merge *)",
+          "Bash(gh pr ready)",
+          "Bash(gh pr update-branch)",
+          "Bash(gh pr merge)",
+          "Bash(rtk gh pr ready)",
+          "Bash(rtk gh pr update-branch)",
+          "Bash(rtk gh pr merge)",
+          "Bash(rtk proxy gh pr ready)",
+          "Bash(rtk proxy gh pr update-branch)",
+          "Bash(rtk proxy gh pr merge)"
         ],
         "ask": [
           "Bash(rune sign)",
