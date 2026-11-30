@@ -49,9 +49,13 @@ jq '.permissions.profiles[.permissions.default_profile] // {}' "${WORKDIR}/muse.
 # absolute glob, so the template denies the literal folder above the first
 # glob, and the test expects that folder. A match created after apply then
 # stays denied.
+# A path that Claude denies to its Read tool but opens again to its sandbox
+# (allowRead, the agents gh folder) is not a sandbox deny.
 jq -r '
-    ([.sandbox.filesystem.denyRead[]]
+    [.sandbox.filesystem.allowRead[]? | sub("/\\*\\*$"; "")] as $open
+    | ([.sandbox.filesystem.denyRead[]]
         + [.permissions.deny[] | select(startswith("Read(") and endswith(")")) | .[5:-1]])
+    | map(select((sub("/\\*\\*$"; "") | IN($open[])) | not))
     | unique[]
 ' "${WORKDIR}/claude.json" > "${WORKDIR}/claude-paths.txt" || exit 1
 : > "${WORKDIR}/expected.txt"

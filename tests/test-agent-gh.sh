@@ -112,10 +112,16 @@ check "claude runs gh, rtk gh and rtk proxy gh outside the sandbox, and the sand
 check "claude runs gh api reads without a prompt, asks for its write forms, and gives rtk proxy gh every rtk gh rule" claude.json \
     '.permissions as $p
      | ((["Bash(gh api *)", "Bash(rtk gh api *)", "Bash(rtk proxy gh api *)"] - $p.allow) == [])
-     and ((["Bash(gh api * -f *)", "Bash(gh api -X *)", "Bash(rtk proxy gh api * --input *)"] - $p.ask) == [])
+     and ((["Bash(gh api -f*)", "Bash(gh api * -f*)", "Bash(gh api --method*)", "Bash(gh api * -X*)",
+            "Bash(rtk proxy gh api --input*)", "Bash(rtk proxy gh api * --input*)"] - $p.ask) == [])
+     and ((["Bash(gh api *-XDELETE*)", "Bash(gh api *--method=DELETE*)", "Bash(rtk proxy gh api *-XDELETE*)"] - $p.deny) == [])
      and ($p.ask | index("Bash(gh api *)") | not)
      and ([$p.deny[], $p.ask[] | select(startswith("Bash(rtk gh "))] | length)
          == ([$p.deny[], $p.ask[] | select(startswith("Bash(rtk proxy gh "))] | length)'
+
+check "cursor gets no blanket gh api allow rule, because it has no ask list for the write forms" cursor-cli.json \
+    '(.permissions.allow | type == "array")
+     and ([.permissions.allow[] | select(test("gh api \\*\\)$"))] == [])'
 
 check "codex sets GH_CONFIG_DIR to the agent folder" codex.json \
     '.shell_environment_policy.set.GH_CONFIG_DIR == $agent'

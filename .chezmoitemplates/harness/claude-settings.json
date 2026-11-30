@@ -13,8 +13,13 @@
   rule would close the folder to a sandboxed gh in Grok and Muse Code. The
   sandbox block below opens the folder again for Claude Code's sandboxed
   commands.
+  gh api runs without a prompt in Claude Code only, so its allow rules are
+  added here too: Cursor copies the shared allow list and has no ask list, so
+  there they would let gh api writes run unasked. The shared ask list keeps
+  the write forms asking here.
 */ -}}
-{{- $permissions := merge (dict "deny" (append $harness.permissions.deny "Read(~/.config/agent-gh/**)")) $harness.permissions -}}
+{{- $ghApi := list "Bash(gh api *)" "Bash(rtk gh api *)" "Bash(rtk proxy gh api *)" -}}
+{{- $permissions := merge (dict "deny" (append $harness.permissions.deny "Read(~/.config/agent-gh/**)") "allow" (concat $harness.permissions.allow $ghApi)) $harness.permissions -}}
 {{- /* This repository is public, so it does not record where the private folder lives. It is found at render time. */ -}}
 {{- $dotfilesPrivate := glob "Developer/*/dotfiles-private" | first | default "dotfiles-private" -}}
 {
