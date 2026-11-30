@@ -64,6 +64,7 @@ $policy = @'
   "organization": "N4M3Z",
   "settings": {
     "agentFeedback": { "value": { "mode": "off" }, "locked": true },
+    "defaultRuntimeMode": { "value": "auto", "locked": false },
     "cloudSpeechCredentials": {
       "value": { "openai": "", "xai": "", "openrouter": "" },
       "locked": true
