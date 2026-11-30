@@ -20,8 +20,9 @@ umask 077
 policy=$(mktemp "${TMPDIR:-/tmp}/grok-policy.XXXXXX") || exit 1
 trap 'command rm -f "$policy"' EXIT
 
+{{/* Grok passes an environment value on as written, so the policy data writes ~/ and the home folder is filled in at render time. */ -}}
 cat > "$policy" <<'FORGE_POLICY'
-{{ .harness.grok | toJson }}
+{{ .harness.grok | toJson | replace "\"~/" (printf "\"%s/" .chezmoi.homeDir) }}
 FORGE_POLICY
 
 # The deep-merge (*) adds and overwrites but never removes, so a deny rule

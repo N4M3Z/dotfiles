@@ -86,6 +86,9 @@ jobs:
             - name: Test Claude settings
               run: bash tests/test-claude-settings.sh
 
+            - name: Test agent GitHub account
+              run: bash tests/test-agent-gh.sh
+
             - name: Validate just tree
               run: bash tests/validate-just-tree.sh
 
