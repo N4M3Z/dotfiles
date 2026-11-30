@@ -51,9 +51,12 @@ missing=$(jq -r --arg home "${HOME}" --slurpfile sandbox "${WORKDIR}/sandbox.jso
          else . end)
         | if endswith("/**") and ((.[:-3] | test("[*?\\[]")) | not)
           then .[:-3] else . end;
-    ([.sandbox.filesystem.denyRead[]]
+    # A path that Claude denies to its Read tool but opens again to its
+    # sandbox (allowRead, the agents gh folder) is not a sandbox deny.
+    ([.sandbox.filesystem.allowRead[]?] | map(grok_path)) as $open
+    | ([.sandbox.filesystem.denyRead[]]
         + [.permissions.deny[] | select(startswith("Read(") and endswith(")")) | .[5:-1]])
-    | map(grok_path) | unique as $expected
+    | map(grok_path) | unique | . - $open | . as $expected
     | $sandbox[0].profiles | to_entries[]
     | .key as $profile
     | ($expected - (.value.deny // [])) as $gap
