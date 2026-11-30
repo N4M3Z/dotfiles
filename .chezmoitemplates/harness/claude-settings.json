@@ -72,6 +72,16 @@
     adds a root and removes none.
     */}}
     "NODE_EXTRA_CA_CERTS": "{{ .chezmoi.homeDir }}/Library/Application Support/mkcert/rootCA.pem",
+    {{- /*
+    Agents use GitHub as the machine account. gh reads that account's token
+    from hosts.yml in this folder, which the owner fills one time with
+    `gh auth login --insecure-storage` (README). The sandbox denies the
+    keychain and ~/.config/gh, where the owner's own login is, so a sandboxed
+    gh got HTTP 401 without this. The variable reaches every command, also
+    the gh and git that excludedCommands runs outside the sandbox. The path
+    must be absolute: settings values are not expanded by a shell.
+    */}}
+    "GH_CONFIG_DIR": "{{ .chezmoi.homeDir }}/.config/agent-gh",
     "GITLAB_HOST": "{{ .private.gitlab_host }}"
   },
   "permissions": {{ $harness.permissions | toPrettyJson }},
@@ -325,6 +335,7 @@
       "docker *",
       "gh *",
       "rtk gh *",
+      "rtk proxy gh *",
       "glab *",
       "rtk glab *",
       "git *",

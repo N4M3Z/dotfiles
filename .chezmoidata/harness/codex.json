@@ -73,7 +73,8 @@
             "~/.codex/skills": "write",
             "~/.config/containers": "deny",
             "~/.config/gcloud": "deny",
-            "~/.config/gh": "read",
+            "~/.config/agent-gh": "read",
+            "~/.config/gh": "deny",
             "~/.config/jj/repos": "write",
             "~/.openspec": "write",
             "~/.config/op": "deny",
@@ -156,6 +157,7 @@
           "*API_KEY*"
         ],
         "set": {
+          "GH_CONFIG_DIR": "~/.config/agent-gh",
           "GITLAB_HOST": "@GITLAB_HOST@",
           "GLAB_CONFIG_DIR": "~/.config/glab-cli-agent",
           "NPM_CONFIG_CACHE": "~/Data/State/codex/npm-cache"

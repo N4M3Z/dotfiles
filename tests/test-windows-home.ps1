@@ -103,7 +103,7 @@ Write-Result ($again.Code -eq 0 -and -not $difference) 'a second apply changes n
 foreach ($absent in 'Library', '.macos', '.zshrc', '.config/tmux', '.config/zed', '.config/rune', '.cursor/hooks.json', '.grok/sandbox.toml') {
     Write-Result (-not (Test-Path -LiteralPath (Join-Path $scratch $absent))) "skips $absent"
 }
-foreach ($present in '.jjconfig.toml', '.gitconfig', '.local/state/claude-code/api-bodies') {
+foreach ($present in '.jjconfig.toml', '.gitconfig', '.local/state/claude-code/api-bodies', '.config/agent-gh') {
     Write-Result (Test-Path -LiteralPath (Join-Path $scratch $present)) "deploys $present"
 }
 # devRoot (.chezmoitemplates/dev-root) is C:/Developer here: no repository path stays under ~/Developer.
@@ -115,6 +115,13 @@ Write-Result ($claude -and $claude.permissions.deny -contains 'Read(//c/Develope
 # Claude Code exits at startup on native Windows when the sandbox it cannot run is required.
 Write-Result ($claude -and $claude.sandbox.enabled -eq $false -and $claude.sandbox.failIfUnavailable -eq $false) "Claude Code's sandbox is off on Windows"
 Write-Result ($claude -and -not $claude.PSObject.Properties['model'] -and -not $claude.PSObject.Properties['outputStyle']) 'Claude Code gets no model or output style the live file did not have'
+# Agents run gh as the machine account: GH_CONFIG_DIR is the agent folder as an absolute path (README, "GitHub account for agents").
+Write-Result ($claude -and $claude.env.GH_CONFIG_DIR -match '^[A-Za-z]:/.+/\.config/agent-gh$') 'Claude Code sets GH_CONFIG_DIR to the agent folder'
+foreach ($target in '.codex/config.toml', '.grok/config.toml') {
+    $file = Join-Path $scratch $target
+    $text = if (Test-Path -LiteralPath $file) { Get-Content -LiteralPath $file -Raw } else { '' }
+    Write-Result ($text -match 'GH_CONFIG_DIR = "[A-Za-z]:/[^"]+/\.config/agent-gh"') "$target sets GH_CONFIG_DIR to the agent folder"
+}
 $cursorPath = Join-Path $scratch '.cursor/cli-config.json'
 $cursor = if (Test-Path -LiteralPath $cursorPath) { Get-Content -LiteralPath $cursorPath -Raw | ConvertFrom-Json } else { $null }
 Write-Result ($cursor -and $cursor.version -eq 1) "the Cursor CLI config gets version 1 when the live file names none"

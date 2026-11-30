@@ -19,7 +19,9 @@
           "~/.openspec",
           "~/Library/Caches/rune"
         ],
-        "additionalReadonlyPaths": [],
+        "additionalReadonlyPaths": [
+          "~/.config/agent-gh"
+        ],
         "disableTmpWrite": false,
         "networkPolicy": {
           "default": "deny",

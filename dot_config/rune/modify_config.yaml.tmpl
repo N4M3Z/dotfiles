@@ -212,20 +212,41 @@ launch:
                     - 'model="gpt-6-astra"'
                     - "--config"
                     - 'model_reasoning_effort="ultra"'
+        # GH_CONFIG_DIR names the folder where gh reads the machine account's
+        # token (README). Claude Code, Codex and Grok set it for their commands
+        # in their own config. OpenCode, Antigravity and Cursor have no setting
+        # for a command's environment, so their profiles set it here, and they
+        # get it only when rune starts them with a profile.
         opencode:
             lumo:
                 model: lumo-opencode
+                env:
+                    GH_CONFIG_DIR: "{{ .chezmoi.homeDir }}/.config/agent-gh"
         agy:
             # These run on the owner's Antigravity Pro quota. The Claude models
             # here are separate from the proxy's opus and sonnet.
             gemini:
                 model: gemini
+                env:
+                    GH_CONFIG_DIR: "{{ .chezmoi.homeDir }}/.config/agent-gh"
             flash:
                 model: gemini-flash
+                env:
+                    GH_CONFIG_DIR: "{{ .chezmoi.homeDir }}/.config/agent-gh"
             opus:
                 model: opus-agy
+                env:
+                    GH_CONFIG_DIR: "{{ .chezmoi.homeDir }}/.config/agent-gh"
             sonnet:
                 model: sonnet-agy
+                env:
+                    GH_CONFIG_DIR: "{{ .chezmoi.homeDir }}/.config/agent-gh"
+        cursor:
+            # Replaces rune's built-in fable@cursor, with the same model route.
+            fable:
+                model: fable-cursor
+                env:
+                    GH_CONFIG_DIR: "{{ .chezmoi.homeDir }}/.config/agent-gh"
         grok:
             # The profile is defined in ~/.grok/sandbox.toml (dot_grok/private_sandbox.toml.tmpl).
             # An explicit flag keeps headless runs sandboxed even when the wrapper is bypassed.

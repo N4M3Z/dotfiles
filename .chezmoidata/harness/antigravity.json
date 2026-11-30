@@ -44,7 +44,9 @@
           "command(gh issue view)",
           "command(gh issue list)",
           "command(gh repo view)",
-          "command(gh search)"
+          "command(gh search)",
+          "read_file(~/.config/agent-gh/)",
+          "read_url(github.com)"
         ],
         "ask": [
           "command(*)",

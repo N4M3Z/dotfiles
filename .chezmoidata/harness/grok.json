@@ -20,7 +20,10 @@
       },
       "shell_environment_policy": {
         "inherit": "core",
-        "ignore_default_excludes": false
+        "ignore_default_excludes": false,
+        "set": {
+          "GH_CONFIG_DIR": "~/.config/agent-gh"
+        }
       },
       "tools": {
         "respect_gitignore": true

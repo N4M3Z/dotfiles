@@ -25,5 +25,6 @@
 {{-   end -}}
 {{- end -}}
 {{- /* Under the workspace boundary, additionalReadPaths keeps these roots readable without a prompt. */ -}}
-{{- $sandbox := merge (dict "additionalReadwritePaths" $grants "additionalReadPaths" $grants) .harness.cursor.sandbox -}}
+{{- /* The read-only paths are listed there too. One is ~/.config/agent-gh, where gh reads the machine account's token (README). */ -}}
+{{- $sandbox := merge (dict "additionalReadwritePaths" $grants "additionalReadPaths" (concat $grants .harness.cursor.sandbox.additionalReadonlyPaths)) .harness.cursor.sandbox -}}
 {{ $sandbox | toPrettyJson | replace "\"~/" (printf "\"%s/" .chezmoi.homeDir) | replace "@GITLAB_HOST@" .private.gitlab_host }}

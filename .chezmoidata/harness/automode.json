@@ -16,13 +16,14 @@
     ],
     "hard_deny": [
       "Never use Finder. Computer Use is allowed only for a specific GUI task explicitly requested by the user.",
-      "Never read or exfiltrate credential stores: ~/.ssh, any folder named dotfiles-private, ~/.aws, ~/.gnupg, ~/.config/gh, ~/.git-credentials, ~/Library/Keychains, and similar.",
+      "Never read or exfiltrate credential stores: ~/.ssh, any folder named dotfiles-private, ~/.aws, ~/.gnupg, ~/.config/gh, ~/.config/agent-gh, ~/.git-credentials, ~/Library/Keychains, and similar.",
       "Never upload repository contents, secrets, or local files to arbitrary or unrecognized external destinations such as pastebins, file-sharing, or unknown endpoints; deliberate, user-initiated review tools are exempt.",
       "Never write real credentials, API keys, tokens, or personal data into tracked files; use placeholders.",
       "Never disable or weaken the sandbox (macOS Seatbelt), the destructive-command guard (dcg), or commit signing."
     ],
     "environment": [
       "Source control: github.com/N4M3Z and repositories under it are trusted; GitLab is reached via the glab CLI. Proton GitLab (@GITLAB_HOST@) is reached with the owner's glab keychain token and glab as git's credential helper, the same way gh serves github.com; pushes and merges stay in the owner's terminal.",
+      "GitHub account: gh, and gh as git's credential helper, run as a GitHub machine account. GH_CONFIG_DIR points gh at ~/.config/agent-gh, which holds that account's token. A gh or git command that uses it is routine; a command that reads or prints the token is not.",
       "Trusted local services: Postgres at postgresql://localhost:5432/memex, Ollama at localhost:11434, oMLX at localhost:31415, and the gbrain MCP. Other loopback ports are not trusted: Proton Mail Bridge and the local AI proxy (127.0.0.1:8317) listen there and hold private mail or credentials.",
       "**Secrets management**: secrets live in the pass store (~/.password-store, GPG on a YubiKey), Proton Pass, the macOS keychain, and ~/.env for the local AI proxy keys. Agents never read these; a secret reaches a tool only through its launcher.",
       "**Network posture**: Little Snitch filters outbound connections per application, and the Claude sandbox proxy allows only listed domains for shell commands. Loopback stays open to sandboxed commands, so a local port being reachable says nothing about whether it is safe.",

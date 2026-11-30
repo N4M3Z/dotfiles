@@ -134,6 +134,26 @@ secretspec set PROXY_HOST       # store one value
 
 With the store choice `secretspec`, `chezmoi init` reads each private value with `secretspec get`. The keys of the local AI proxy and of Browserbase are not in this manifest. [runedeck/provision][PROVISION] declares them with the other machine secrets and publishes its manifest at `~/.config/provision/secretspec.toml`. The shell reads them from there at startup.
 
+## GitHub account for agents
+
+The AI coding harnesses use GitHub as a machine account. `gh` reads that account's token from `~/.config/agent-gh/hosts.yml`, outside the keychain, because every harness sandbox denies the keychain and `~/.config/gh`. Each harness config sets `GH_CONFIG_DIR` to that folder for the commands it runs, and its sandbox may read the folder. The owner's terminal has no `GH_CONFIG_DIR` and keeps the owner's login.
+
+chezmoi creates the folder with mode 700 and never writes a token. Log in one time on each machine, as the machine account:
+
+```sh
+GH_CONFIG_DIR="$HOME/.config/agent-gh" gh auth login --hostname github.com --git-protocol https --insecure-storage
+```
+
+On Windows, in PowerShell:
+
+```powershell
+$env:GH_CONFIG_DIR = "$HOME\.config\agent-gh"
+gh auth login --hostname github.com --git-protocol https --insecure-storage
+Remove-Item Env:GH_CONFIG_DIR
+```
+
+Claude Code, Codex and Grok set the variable in their own config. OpenCode, Antigravity and Cursor have no setting for a command's environment, so they get it from their launch profiles in `~/.config/rune/config.yaml`, and only when rune starts them with a profile. Muse Code has no such setting and no rune profile. `tests/test-agent-gh.sh` checks each rendered config.
+
 ## Verification
 
 | Command | Purpose |
