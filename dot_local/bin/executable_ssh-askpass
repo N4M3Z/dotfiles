@@ -47,7 +47,8 @@ on run argv
     set promptKind to item 2 of argv
     try
         if promptKind is "none" then
-            display dialog promptText with title "ssh" buttons {"OK"} default button "OK" giving up after 120
+            set reply to display dialog promptText with title "ssh" buttons {"OK"} default button "OK" giving up after 120
+            if gave up of reply then error "timeout"
             return "done"
         end if
         if promptKind is "confirm" then
@@ -109,8 +110,13 @@ case "${kind}" in
         printf '%s\n' "${answer}"
         ;;
     *)
+        # Echo goes off before the prompt shows, so a PIN typed at once is
+        # never shown, and comes back however this program ends.
+        saved="$(stty -g <&3 2>/dev/null)"
+        [[ -n "${saved}" ]] && trap 'stty "${saved}" <&3 2>/dev/null' EXIT
+        stty -echo <&3 2>/dev/null
         printf '%s' "${prompt}" >&3
-        read -rs -u 3 answer || exit 1
+        read -r -u 3 answer || exit 1
         printf '\n' >&3
         printf '%s\n' "${answer}"
         ;;
