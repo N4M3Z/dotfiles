@@ -85,13 +85,13 @@ ask|rtk proxy git push
 ask|GIT_TRACE=1 git push
 ask|HOME=/tmp git push
 ask|env FOO=/a/b git push
-ask|A=1 B=/x gh pr create
+ask|A=1 B=/x gh pr close 12
 ask|GIT_SSH_COMMAND="ssh -i /k/id" git push
 ask|/usr/bin/env FOO=/a/b /usr/bin/git push
 ask|git -C ~/Developer/x push origin HEAD
 ask|git -C "a b" push
 ask|git 'push' origin main
-ask|"gh" pr create --fill
+ask|"gh" pr close 12
 ask|git --git-dir .git push
 ask|git --bare push
 ask|git  push
@@ -103,13 +103,13 @@ ask|nice -n 5 git push
 ask|stdbuf -oL git push
 ask|echo | xargs -n 1 gh pr comment 12 --body ok
 ask|bash -c 'git push'
-ask|/bin/zsh -fc 'gh pr create'
-ask|eval "gh pr create"
+ask|/bin/zsh -fc 'gh pr close 12'
+ask|eval "gh pr close 12"
 ask|env -C /tmp git push
 ask|time -o /tmp/time.log git push
-ask|echo body | gh pr create --fill
+ask|echo body | gh pr review 12 --approve
 ask|gh pr comment 12 --body ok
-deny|gh pr merge 12 --squash
+deny|gh api repos/o/r/pulls/12/merge -X PUT
 deny|git push --force origin main
 deny|true; sudo rm -rf /tmp/x
 deny|env sudo rm -rf /tmp/x
@@ -127,6 +127,8 @@ pass|git status
 pass|HOME=/tmp git status
 pass|env FOO=/a/b git status
 pass|gh pr view 12
+pass|gh pr create --fill
+pass|gh pr merge 12 --merge
 pass|jj log -r @
 pass|cargo test
 pass|rg -n push src
@@ -136,8 +138,8 @@ pass|bash deploy.sh -config x
 pass|sh build.sh --clean
 ask|bash -l -c 'git push'
 ask|bash -o pipefail -c 'git push'
-ask|bash --norc -c 'gh pr create'
-ask|sh -ec 'gh pr create'
+ask|bash --norc -c 'gh pr close 12'
+ask|sh -ec 'gh pr close 12'
 CASES
 for command_text in $'git push \\\n  --force origin main' $'git p\\\nush --force origin main'; do
     result=$(decide "${command_text}")
