@@ -114,6 +114,8 @@ case "${kind}" in
         # never shown, and comes back however this program ends.
         saved="$(stty -g <&3 2>/dev/null)"
         [[ -n "${saved}" ]] && trap 'stty "${saved}" <&3 2>/dev/null' EXIT
+        # bash runs the EXIT trap on a signal only when the signal is caught.
+        trap 'exit 1' INT TERM HUP
         stty -echo <&3 2>/dev/null
         printf '%s' "${prompt}" >&3
         read -r -u 3 answer || exit 1
