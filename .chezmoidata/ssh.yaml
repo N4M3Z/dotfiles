@@ -1,0 +1,8 @@
+# Public keys that may log in to each account these dotfiles deploy to.
+# private_dot_ssh/modify_private_authorized_keys adds each line to
+# ~/.ssh/authorized_keys. A public key is no secret, so it stays here and not
+# with the private values. The comment names the key's role, never a person or
+# an address.
+ssh:
+    authorized_keys:
+        - "sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAICPvk5QnO9Q+VE+7+9AXJA/Yy9xgdIRmK6lnXNDsWwCYAAAACXNzaDpONE0zWg== owner-yubikey"

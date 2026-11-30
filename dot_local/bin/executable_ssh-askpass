@@ -1,0 +1,85 @@
+#!/bin/bash
+# Answers the prompts that OpenSSH sends to an askpass program, and says what
+# each one is for. dot_zshenv sets SSH_ASKPASS to this file and
+# SSH_ASKPASS_REQUIRE=force, so ssh, ssh-add, and ssh-keygen send every
+# passphrase and PIN prompt here, with or without a terminal.
+#
+# Usage: ssh-askpass <prompt>
+# Prints the answer on stdout. Exits non-zero when the owner cancels.
+#
+# OpenSSH sets SSH_ASKPASS_PROMPT to the kind of prompt (readpass.c):
+#   unset     a question with a typed answer, such as "Enter PIN for ...".
+#   confirm   a yes or no question. Exit zero means yes.
+#   none      a notice with no answer, such as "Confirm user presence for
+#             key ...". ssh ends this program when the touch is done.
+# Each prompt starts with SSH_PROMPT_CONTEXT, the line that ~/.local/bin/ssh
+# makes: where the connection goes and which program asked. A prompt from a
+# program that did not start through that file has no such line.
+#
+# On a Mac at its own screen the prompt is a dialog. In a remote session, and
+# on a system without osascript, the prompt goes to the terminal.
+# Source: https://github.com/N4M3Z/dotfiles
+
+prompt="${1:-}"
+kind="${SSH_ASKPASS_PROMPT:-}"
+context="${SSH_PROMPT_CONTEXT:-}"
+text="${prompt}"
+[[ -n "${context}" ]] && text="${context}"$'\n\n'"${prompt}"
+
+# The owner types "yes" to accept a host key, and should see it.
+[[ -z "${kind}" && "${prompt}" == *"(yes/no"* ]] && kind="visible"
+
+if [[ -z "${SSH_CONNECTION:-}" ]] && command -v osascript >/dev/null 2>&1; then
+    # The text is an argument, never part of the script, so no prompt can
+    # break or change the script. exec makes osascript the process that ssh
+    # ends, which closes the dialog.
+    exec osascript - "${text}" "${kind}" <<'APPLESCRIPT'
+on run argv
+    set promptText to item 1 of argv
+    set promptKind to item 2 of argv
+    if promptKind is "none" then
+        display dialog promptText with title "ssh" buttons {"OK"} default button "OK" giving up after 120
+        return
+    end if
+    if promptKind is "confirm" then
+        display dialog promptText with title "ssh" buttons {"Cancel", "OK"} default button "OK" cancel button "Cancel"
+        return
+    end if
+    if promptKind is "visible" then
+        set reply to display dialog promptText with title "ssh" default answer ""
+    else
+        set reply to display dialog promptText with title "ssh" default answer "" with hidden answer
+    end if
+    return text returned of reply
+end run
+APPLESCRIPT
+fi
+
+if ! { : >/dev/tty; } 2>/dev/null; then
+    echo "ssh-askpass: no dialog and no terminal for: ${context:+${context}: }${prompt}" >&2
+    exit 1
+fi
+exec 3<>/dev/tty
+# ~/.local/bin/ssh already wrote the line when stderr is the terminal.
+[[ -n "${context}" && ! -t 2 ]] && printf '%s\n' "${context}" >&3
+case "${kind}" in
+    none)
+        printf '%s\n' "${prompt}" >&3
+        ;;
+    confirm)
+        printf '%s [y/N] ' "${prompt}" >&3
+        read -r -u 3 answer
+        [[ "${answer}" == [yY]* ]]
+        ;;
+    visible)
+        printf '%s' "${prompt}" >&3
+        read -r -u 3 answer || exit 1
+        printf '%s\n' "${answer}"
+        ;;
+    *)
+        printf '%s' "${prompt}" >&3
+        read -rs -u 3 answer || exit 1
+        printf '\n' >&3
+        printf '%s\n' "${answer}"
+        ;;
+esac

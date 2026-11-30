@@ -1,0 +1,28 @@
+{{- /* chezmoi:modify-template */ -}}
+{{- /*
+    ~/.ssh/authorized_keys. The owner and other tools add keys to this file, so
+    chezmoi adds to it and never replaces it: every line already there stays as
+    it is, and each key of .chezmoidata/ssh.yaml that no active line holds goes
+    at the end. A line is active when it is not a comment. A key is found by
+    its base64 field, so a line with options or with another comment counts.
+*/ -}}
+{{- $current := .chezmoi.stdin -}}
+{{- $held := list -}}
+{{- range $line := splitList "\n" $current -}}
+{{-   $line = trim $line -}}
+{{-   if and $line (not (hasPrefix "#" $line)) -}}
+{{-     $held = concat $held (regexSplit "\\s+" $line -1) -}}
+{{-   end -}}
+{{- end -}}
+{{- $current -}}
+{{- if and $current (not (hasSuffix "\n" $current)) }}{{ "\n" }}{{ end -}}
+{{- range $key := .ssh.authorized_keys -}}
+{{-   $fields := regexSplit "\\s+" (trim $key) -1 -}}
+{{-   if lt (len $fields) 2 -}}
+{{-     fail (printf "ssh.authorized_keys needs 'type key comment' lines, not: %s" $key) -}}
+{{-   end -}}
+{{-   if not (has (index $fields 1) $held) -}}
+{{-     $held = append $held (index $fields 1) -}}
+{{      trim $key }}{{ "\n" }}
+{{-   end -}}
+{{- end -}}

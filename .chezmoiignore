@@ -58,6 +58,8 @@ Library
 .local/bin/lint-stats
 .local/bin/openspec
 .local/bin/review-clip
+.local/bin/ssh
+.local/bin/ssh-askpass
 
 # rune does not build on Windows. jj reads ~/.jjconfig.toml here instead.
 .config/rune

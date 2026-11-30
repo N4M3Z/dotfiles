@@ -1,0 +1,120 @@
+#!/bin/bash
+# Says what an ssh connection is for, before ssh asks for a PIN or a touch.
+# ~/.local/bin leads PATH, so the shell, git, and jj (which runs git) start
+# this file when they start `ssh`. It writes one line, for example
+#     ssh to git@github.com for: git push origin (jj git push < jj push)
+# and then becomes the real ssh with the same arguments.
+#
+# The line goes to stderr when stderr is a terminal. That is the one case where
+# ssh writes "Confirm user presence for key ..." itself. In every case
+# SSH_PROMPT_CONTEXT carries the line to ~/.local/bin/ssh-askpass, which shows
+# it with each prompt that ssh sends there.
+#
+# `ssh -G` gives the destination: it prints the options ssh would use and
+# connects to nothing. The programs come from the processes above this one.
+# Both are hints for the owner and not proof, because a program can start the
+# real ssh directly and can name itself as it likes. A problem in this file
+# never stops ssh.
+# Source: https://github.com/N4M3Z/dotfiles
+
+self="${BASH_SOURCE[0]}"
+real=""
+IFS=: read -ra folders <<<"${PATH}"
+for folder in "${folders[@]}"; do
+    candidate="${folder:-.}/ssh"
+    [[ -x "${candidate}" && ! -d "${candidate}" ]] || continue
+    [[ "${candidate}" -ef "${self}" ]] && continue
+    real="${candidate}"
+    break
+done
+[[ -n "${real}" ]] || { echo "ssh: no ssh program on PATH after ${self}" >&2; exit 127; }
+
+# describe <command line>: set summary to the program and its first two plain
+# words, such as `git push origin`. Options, paths, and name=value words are
+# left out. So is the word after an option, which can be that option's value,
+# as in `-p 2222`. Returns 1 for a shell that runs an inline script, which
+# says nothing, and 2 for a shell at a prompt: the owner typed the command
+# there, so the list ends.
+describe() {
+    local -a words
+    local name word skip=0 count=0
+    read -ra words <<<"$1"
+    name="${words[0]##*/}"
+    name="${name#-}"
+    case "${name}" in
+        sh|bash|zsh|dash|ksh|fish)
+            for word in "${words[@]:1}"; do
+                case "${word}" in
+                    --*) ;;
+                    -*c*) return 1 ;;
+                    -*) ;;
+                    *) summary="${word##*/}"; return 0 ;;
+                esac
+            done
+            return 2
+            ;;
+    esac
+    summary="${name}"
+    for word in "${words[@]:1}"; do
+        case "${word}" in
+            --|-*=*|*/*|*=*) skip=0 ;;
+            -*) skip=1 ;;
+            *)
+                if [[ ${skip} -eq 1 ]]; then skip=0; continue; fi
+                summary+=" ${word}"
+                count=$((count + 1))
+                [[ ${count} -ge 2 ]] && break
+                ;;
+        esac
+    done
+    return 0
+}
+
+destination=""
+if settings="$("${real}" -G "$@" 2>/dev/null </dev/null)"; then
+    user="" host="" hostname=""
+    while read -r name value; do
+        case "${name}" in
+            user) user="${value}" ;;
+            host) host="${value}" ;;
+            hostname) hostname="${value}" ;;
+        esac
+    done <<<"${settings}"
+    host="${host:-${hostname}}"
+    [[ -n "${user}" && -n "${host}" ]] && destination="${user}@${host}"
+fi
+
+unset SSH_PROMPT_CONTEXT
+if [[ -n "${destination}" ]]; then
+    # The program that started ssh, then up to three of the programs above it.
+    asked="" above="" last="" shown=0 pid=${PPID}
+    while [[ ${pid} -gt 1 && ${shown} -lt 4 ]]; do
+        entry="$(ps -o ppid= -o args= -p "${pid}" 2>/dev/null)" || break
+        read -r pid started <<<"${entry}"
+        [[ "${pid}" =~ ^[0-9]+$ && -n "${started}" ]] || break
+        summary=""
+        describe "${started}"
+        case $? in
+            1) continue ;;
+            2) break ;;
+        esac
+        [[ "${summary}" == "${last}" ]] && continue
+        last="${summary}"
+        shown=$((shown + 1))
+        if [[ -z "${asked}" ]]; then
+            asked="${summary}"
+        else
+            above+="${above:+ < }${summary}"
+        fi
+    done
+
+    context="ssh to ${destination}"
+    [[ -n "${asked}" ]] && context+=" for: ${asked}"
+    [[ -n "${above}" ]] && context+=" (${above})"
+    # A process can put control characters in its name.
+    context="${context//[^[:print:]]/}"
+    export SSH_PROMPT_CONTEXT="${context}"
+    [[ -t 2 ]] && printf '%s\n' "${context}" >&2
+fi
+
+exec "${real}" "$@"
