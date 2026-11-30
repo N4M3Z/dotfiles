@@ -121,7 +121,11 @@ if [[ -n "${destination}" ]]; then
     context="${context//[^[:print:]]/}"
     export SSH_PROMPT_CONTEXT="${context}" SSH_PROMPT_CONTEXT_PID=$$
     # ssh -q asks for no output of its own.
-    [[ -t 2 && "${loglevel}" != [Qq][Uu][Ii][Ee][Tt] ]] && printf '%s\n' "${context}" >&2
+    # ssh -q reads back as QUIET or, in some OpenSSH builds, SILENT.
+    case "${loglevel}" in
+        [Qq][Uu][Ii][Ee][Tt]|[Ss][Ii][Ll][Ee][Nn][Tt]) ;;
+        *) [[ -t 2 ]] && printf '%s\n' "${context}" >&2 ;;
+    esac
 fi
 
 exec "${real}" "$@"

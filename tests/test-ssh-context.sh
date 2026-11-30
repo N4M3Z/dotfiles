@@ -178,8 +178,11 @@ CONFIG
             ok "the real ssh -G gives the destination: $(cat "${tmp}/real-context")" ;;
         *) fail "the real ssh -G gives the destination"; sed 's/^/    /' "${tmp}/real-context" 2> /dev/null ;;
     esac
-    is "the real ssh -G -q gives the log level that the wrapper reads" \
-        "$("${real_ssh}" -F "${tmp}/config" -G -q fixture-alias 2> /dev/null | sed -n 's/^loglevel //p')" "QUIET"
+    level="$("${real_ssh}" -F "${tmp}/config" -G -q fixture-alias 2> /dev/null | sed -n 's/^loglevel //p')"
+    case "${level}" in
+        QUIET|SILENT) ok "the real ssh -G -q gives a log level that the wrapper reads (${level})" ;;
+        *) fail "the real ssh -G -q gives a log level that the wrapper reads (got: ${level})" ;;
+    esac
 else
     echo "skip the real ssh case: no ssh is installed"
 fi
