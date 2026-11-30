@@ -152,7 +152,9 @@ gh auth login --hostname github.com --git-protocol https --insecure-storage
 Remove-Item Env:GH_CONFIG_DIR
 ```
 
-Claude Code, Codex and Grok set the variable in their own config. OpenCode, Antigravity and Cursor have no setting for a command's environment, so they get it from their launch profiles in `~/.config/rune/config.yaml`, and only when rune starts them with a profile. Muse Code has no such setting and no rune profile. `tests/test-agent-gh.sh` checks each rendered config.
+Claude Code, Codex and Grok set the variable in their own config. OpenCode sets it with a plugin, `~/.config/opencode/plugins/agent-gh.js`, whose `shell.env` hook adds the variable to each command's environment. Antigravity and Cursor have no setting for a command's environment, so they get it from their launch profiles in `~/.config/rune/config.yaml`, and only when rune starts them with a profile. Muse Code has no such setting and no rune profile. `tests/test-agent-gh.sh` checks each rendered config.
+
+A sandboxed command can read the token file in every harness, by design: a sandboxed `gh` must read it. Claude Code's Read tool cannot open the folder.
 
 ## Verification
 

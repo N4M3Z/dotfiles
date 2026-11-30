@@ -126,8 +126,13 @@ provider_label() {
 
 # Agent GitHub identity: gh and API calls made by the harness post as the
 # runewright[bot] GitHub App when an installation token can be minted (cached by
-# gh-app-token; pass may prompt once per hour). On any failure the export is
-# skipped and the harness silently falls back to the user's own gh auth.
+# gh-app-token; pass may prompt once per hour). gh reads GH_TOKEN before the
+# login in GH_CONFIG_DIR, so under `just agent run` the bot token wins over the
+# machine account (README, "GitHub account for agents") in every harness that
+# passes GH_TOKEN on to its commands. A harness that does not pass it on runs
+# gh as the machine account. On any failure the export is skipped, and gh uses
+# the login that GH_CONFIG_DIR names, or the user's own gh auth where a harness
+# sets no GH_CONFIG_DIR.
 configure_github_identity() {
     local token
     if command -v gh-app-token >/dev/null 2>&1 \

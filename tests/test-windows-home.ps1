@@ -103,7 +103,7 @@ Write-Result ($again.Code -eq 0 -and -not $difference) 'a second apply changes n
 foreach ($absent in 'Library', '.macos', '.zshrc', '.config/tmux', '.config/zed', '.config/rune', '.cursor/hooks.json', '.grok/sandbox.toml') {
     Write-Result (-not (Test-Path -LiteralPath (Join-Path $scratch $absent))) "skips $absent"
 }
-foreach ($present in '.jjconfig.toml', '.gitconfig', '.local/state/claude-code/api-bodies', '.config/agent-gh') {
+foreach ($present in '.jjconfig.toml', '.gitconfig', '.local/state/claude-code/api-bodies', '.config/agent-gh', '.config/opencode/plugins/agent-gh.js') {
     Write-Result (Test-Path -LiteralPath (Join-Path $scratch $present)) "deploys $present"
 }
 # devRoot (.chezmoitemplates/dev-root) is C:/Developer here: no repository path stays under ~/Developer.

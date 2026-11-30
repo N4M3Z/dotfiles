@@ -11,8 +11,12 @@
 # (README, "GitHub account for agents").
 #
 # Muse Code has no setting for a command's environment (probed on 1.4.25), so
-# only its sandbox is checked. OpenCode, Antigravity and Cursor have none
-# either, and get the variable from their rune launch profiles.
+# only its sandbox is checked. Antigravity and Cursor have none either, and
+# get the variable from their rune launch profiles. OpenCode gets it from a
+# plugin, through the shell.env hook (seen in OpenCode 1.18.29).
+#
+# A sandboxed command can read the token file in every harness, by design: a
+# sandboxed gh must read it. Claude Code's Read tool cannot.
 # Source: https://github.com/N4M3Z/dotfiles
 
 # The jq filters hold jq variables such as $agent, so they stay in single quotes.
@@ -92,20 +96,33 @@ fi
 
 check "claude sets GH_CONFIG_DIR to the agent folder" claude.json \
     '.env.GH_CONFIG_DIR == $agent'
-check "claude keeps ~/.config/gh and the keychain denied, and the agent folder readable" claude.json \
+check "claude keeps ~/.config/gh and the keychain denied, and no denyRead entry covers the agent folder" claude.json \
     '((["~/.config/gh", "~/Library/Keychains"] - .sandbox.filesystem.denyRead) == [])
-     and ([.sandbox.filesystem.denyRead[],
-           (.permissions.deny[] | select(startswith("Read(") and endswith(")")) | .[5:-1])]
-          | any(covers) | not)'
+     and (.sandbox.filesystem.denyRead | any(covers) | not)'
+# Claude Code adds a Read deny rule to the sandbox's read-deny list, and
+# allowRead opens the folder again for sandboxed commands only (probed on
+# 2.1.332). So the Read tool is closed and a sandboxed gh still reads the token.
+check "claude denies its Read tool the agent folder, and allowRead opens it for sandboxed commands" claude.json \
+    '(.permissions.deny | any(. == "Read(~/.config/agent-gh/**)"))
+     and (.sandbox.filesystem.allowRead | any(. == "~/.config/agent-gh"))'
 check "claude runs gh, rtk gh and rtk proxy gh outside the sandbox, and the sandbox reaches github.com" claude.json \
     '((["gh *", "rtk gh *", "rtk proxy gh *"] - .sandbox.excludedCommands) == [])
      and ((["github.com", "*.github.com"] - .sandbox.network.allowedDomains) == [])'
 
+check "claude runs gh api reads without a prompt, asks for its write forms, and gives rtk proxy gh every rtk gh rule" claude.json \
+    '.permissions as $p
+     | ((["Bash(gh api *)", "Bash(rtk gh api *)", "Bash(rtk proxy gh api *)"] - $p.allow) == [])
+     and ((["Bash(gh api * -f *)", "Bash(gh api -X *)", "Bash(rtk proxy gh api * --input *)"] - $p.ask) == [])
+     and ($p.ask | index("Bash(gh api *)") | not)
+     and ([$p.deny[], $p.ask[] | select(startswith("Bash(rtk gh "))] | length)
+         == ([$p.deny[], $p.ask[] | select(startswith("Bash(rtk proxy gh "))] | length)'
+
 check "codex sets GH_CONFIG_DIR to the agent folder" codex.json \
     '.shell_environment_policy.set.GH_CONFIG_DIR == $agent'
-check "codex grants read on the agent folder and keeps the keychain denied" codex.json \
+check "codex grants read on the agent folder and keeps ~/.config/gh and the keychain denied" codex.json \
     '.permissions.Nexus.filesystem as $fs
      | $fs["~/.config/agent-gh"] == "read" and $fs["~/Library/Keychains"] == "deny"
+       and $fs["~/.config/gh"] == "deny"
        and ([$fs | to_entries[] | select(.value == "deny") | .key] | any(covers) | not)'
 check "codex reaches github.com" codex.json \
     '.permissions.Nexus.network.domains | .["github.com"] == "allow" and .["*.github.com"] == "allow"'
@@ -134,8 +151,9 @@ check "the muse profile reaches github.com" muse.json \
     '.permissions.profiles[.permissions.default_profile].network.targets
      | .["github.com"] == "allow" and .["*.github.com"] == "allow"'
 
-check "antigravity mounts the agent folder read-only and reaches github.com" antigravity.json \
-    '(.permissions.allow | any(. == "read_file(" + $agent + "/)") and any(. == "read_url(github.com)"))
+check "antigravity mounts the agent folder read-only and reaches github.com and api.github.com" antigravity.json \
+    '(.permissions.allow | any(. == "read_file(" + $agent + "/)")
+        and any(. == "read_url(github.com)") and any(. == "read_url(api.github.com)"))
      and (.permissions.deny | any(contains("agent-gh")) | not)'
 
 check "opencode keeps ~/.config/gh and the keychain denied, and the agent folder readable" opencode.json \
@@ -143,9 +161,35 @@ check "opencode keeps ~/.config/gh and the keychain denied, and the agent folder
      | $read["~/.config/gh/**"] == "deny" and $read["~/Library/Keychains/**"] == "deny"
        and ([$read | to_entries[] | select(.value == "deny") | .key] | any(covers) | not)'
 
-check "the rune profiles of opencode, agy and cursor set GH_CONFIG_DIR to the agent folder" rune.json \
+# OpenCode calls every export of a plugin file as a plugin, then calls the
+# shell.env hook with an output object and adds output.env to the command's
+# environment. Node does the same here. The copy is named .mjs so that Node
+# reads it as a module.
+plugin=.config/opencode/plugins/agent-gh.js
+cp "${SOURCE_DIR}/dot_config/opencode/plugins/agent-gh.js" "${WORKDIR}/agent-gh.mjs"
+node --input-type=module -e '
+    import { pathToFileURL } from "node:url";
+    const plugins = Object.values(await import(pathToFileURL(process.argv[1]).href));
+    const output = { env: {} };
+    for (const plugin of plugins) {
+        const hooks = await plugin({});
+        await hooks["shell.env"]?.({ cwd: process.cwd() }, output);
+    }
+    console.log(JSON.stringify({ plugins: plugins.length, env: output.env }));
+' "${WORKDIR}/agent-gh.mjs" > "${WORKDIR}/opencode-plugin.json" \
+    || echo '{}' > "${WORKDIR}/opencode-plugin.json"
+if chezmoi --config "${WORKDIR}/empty.toml" --source "${SOURCE_DIR}" \
+        managed --include files --path-style relative | grep -qx "${plugin}"; then
+    echo "ok chezmoi deploys the opencode plugin to ~/${plugin}"
+else
+    fail "chezmoi does not deploy the opencode plugin to ~/${plugin}"
+fi
+check "the opencode plugin's shell.env hook sets GH_CONFIG_DIR to the agent folder" opencode-plugin.json \
+    '.plugins == 1 and .env == {GH_CONFIG_DIR: $agent}'
+
+check "the rune profiles of agy and cursor set GH_CONFIG_DIR to the agent folder" rune.json \
     '.launch.profiles as $profiles
-     | [$profiles.opencode[], $profiles.agy[], $profiles.cursor[]]
+     | [$profiles.agy[], $profiles.cursor[]]
      | length > 0 and all(.env.GH_CONFIG_DIR == $agent)'
 
 if [[ ${failures} -gt 0 ]]; then

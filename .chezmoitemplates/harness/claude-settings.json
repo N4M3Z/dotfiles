@@ -5,6 +5,16 @@
 */ -}}
 {{- /* Permission policy is shared: edit .chezmoidata/harness/claude.json, not this block. */ -}}
 {{- $harness := .harness.claude -}}
+{{- /*
+  One deny rule is for Claude Code only, so it is added here and not in the
+  shared file: the Read tool cannot open the machine account's token file
+  (README, "GitHub account for agents"). Grok, Muse Code and Cursor turn every
+  shared Read(...) deny rule into a deny of their own. In the shared file the
+  rule would close the folder to a sandboxed gh in Grok and Muse Code. The
+  sandbox block below opens the folder again for Claude Code's sandboxed
+  commands.
+*/ -}}
+{{- $permissions := merge (dict "deny" (append $harness.permissions.deny "Read(~/.config/agent-gh/**)")) $harness.permissions -}}
 {{- /* This repository is public, so it does not record where the private folder lives. It is found at render time. */ -}}
 {{- $dotfilesPrivate := glob "Developer/*/dotfiles-private" | first | default "dotfiles-private" -}}
 {
@@ -84,7 +94,7 @@
     "GH_CONFIG_DIR": "{{ .chezmoi.homeDir }}/.config/agent-gh",
     "GITLAB_HOST": "{{ .private.gitlab_host }}"
   },
-  "permissions": {{ $harness.permissions | toPrettyJson }},
+  "permissions": {{ $permissions | toPrettyJson }},
   "attribution": {
     "commit": "Co-Authored-By: Martin Zeman <N4M3Z@users.noreply.github.com>",
     "pr": ""
@@ -329,6 +339,17 @@
         "/Volumes/Keyvault",
         "/Volumes/.timemachine",
         "/Volumes/com.apple.TimeMachine.localsnapshots"
+      ],
+      {{- /*
+      permissions.deny holds Read(~/.config/agent-gh/**) (top of this file),
+      so the Read tool cannot open the machine account's token file. Claude
+      Code adds every Read deny rule to the sandbox's read-deny list too, and
+      gh in a pipeline runs sandboxed, so that rule alone gave a sandboxed
+      command "Operation not permitted". allowRead opens the folder again for
+      sandboxed commands only: the Read tool stays denied (probed on 2.1.332).
+      */}}
+      "allowRead": [
+        "~/.config/agent-gh"
       ]
     },
     "excludedCommands": [

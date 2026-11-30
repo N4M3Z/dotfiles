@@ -13,12 +13,14 @@
 # The template expression below embeds the policy JSON at render
 # time; jq then deep-merges it over the live config.
 #
-# The terminal sandbox shows a command only the paths that a read_file or
-# write_file allow rule names, and gives it only the hosts that a read_url
-# allow rule names (antigravity.google/docs/sandbox). So the policy allows
+# The Antigravity docs (antigravity.google/docs/sandbox) say that a path
+# granted under read_file is read-only for sandboxed commands, that sandboxed
+# commands have no network access by default, and that a domain allowed under
+# read_url is added to the sandbox's outbound allowlist. So the policy allows
 # read_file on ~/.config/agent-gh, where gh reads the machine account's token
-# (README), and read_url on github.com, which covers api.github.com. The
-# read_url(*) ask rule still makes the agent's own URL fetches wait for review.
+# (README), and read_url on github.com and on api.github.com, the two hosts gh
+# calls. The docs do not say that a domain includes its subdomains, so the
+# policy names each host.
 # Antigravity has no setting for a command's environment, so GH_CONFIG_DIR
 # comes from the agy profiles in ~/.config/rune/config.yaml.
 # Source: https://github.com/N4M3Z/dotfiles
