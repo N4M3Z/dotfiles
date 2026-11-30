@@ -3,15 +3,34 @@
     ~/.ssh/authorized_keys. The owner and other tools add keys to this file, so
     chezmoi adds to it and never replaces it: every line already there stays as
     it is, and each key of .chezmoidata/ssh.yaml that no active line holds goes
-    at the end. A line is active when it is not a comment. A key is found by
-    its base64 field, so a line with options or with another comment counts.
+    at the end. A line is active when it is not a comment. The key of a line is
+    the word after its key type word, so a line with options or with another
+    comment counts, and the same text in a comment or an option does not. A
+    cert-authority line and a line with a forced command do not hold the key,
+    because neither gives a plain login. When a line is not clear, the key
+    counts as missing: one more line is safe, and a lost login is not.
 */ -}}
 {{- $current := .chezmoi.stdin -}}
 {{- $held := list -}}
 {{- range $line := splitList "\n" $current -}}
 {{-   $line = trim $line -}}
 {{-   if and $line (not (hasPrefix "#" $line)) -}}
-{{-     $held = concat $held (regexSplit "\\s+" $line -1) -}}
+{{-     $words := regexSplit "\\s+" $line -1 -}}
+{{-     $options := "" -}}
+{{-     $typed := false -}}
+{{-     range $index, $word := $words -}}
+{{-       if not $typed -}}
+{{-         if regexMatch "^(sk-)?(ssh|ecdsa)-" $word -}}
+{{-           $typed = true -}}
+{{-           $plain := not (regexMatch "(?i)(^|[ ,])(cert-authority|command=)" $options) -}}
+{{-           if and $plain (lt (add1 $index) (len $words)) -}}
+{{-             $held = append $held (index $words (add1 $index)) -}}
+{{-           end -}}
+{{-         else -}}
+{{-           $options = printf "%s %s" $options $word -}}
+{{-         end -}}
+{{-       end -}}
+{{-     end -}}
 {{-   end -}}
 {{- end -}}
 {{- $current -}}

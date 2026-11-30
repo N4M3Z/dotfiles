@@ -6,15 +6,20 @@
 # and then becomes the real ssh with the same arguments.
 #
 # The line goes to stderr when stderr is a terminal. That is the one case where
-# ssh writes "Confirm user presence for key ..." itself. In every case
-# SSH_PROMPT_CONTEXT carries the line to ~/.local/bin/ssh-askpass, which shows
-# it with each prompt that ssh sends there.
+# ssh writes "Confirm user presence for key ..." itself. `ssh -q` gets no line
+# there. In every case SSH_PROMPT_CONTEXT carries the line to
+# ~/.local/bin/ssh-askpass, which shows it with each prompt that ssh sends
+# there. SSH_PROMPT_CONTEXT_PID names this process, which becomes the real
+# ssh, so the helper gives the line to that ssh alone and not to an ssh that
+# inherits it, such as the inner ssh of ProxyJump.
 #
 # `ssh -G` gives the destination: it prints the options ssh would use and
-# connects to nothing. The programs come from the processes above this one.
-# Both are hints for the owner and not proof, because a program can start the
-# real ssh directly and can name itself as it likes. A problem in this file
-# never stops ssh.
+# connects to nothing. It does read the configuration as ssh does, so each
+# `Match exec` command and each DNS lookup of CanonicalizeHostname runs two
+# times for one connection: here, and in the real ssh. The programs come from
+# the processes above this one. Both are hints for the owner and not proof,
+# because a program can start the real ssh directly and can name itself as it
+# likes. A problem in this file never stops ssh.
 # Source: https://github.com/N4M3Z/dotfiles
 
 self="${BASH_SOURCE[0]}"
@@ -72,19 +77,20 @@ describe() {
 
 destination=""
 if settings="$("${real}" -G "$@" 2>/dev/null </dev/null)"; then
-    user="" host="" hostname=""
+    user="" host="" hostname="" loglevel=""
     while read -r name value; do
         case "${name}" in
             user) user="${value}" ;;
             host) host="${value}" ;;
             hostname) hostname="${value}" ;;
+            loglevel) loglevel="${value}" ;;
         esac
     done <<<"${settings}"
     host="${host:-${hostname}}"
     [[ -n "${user}" && -n "${host}" ]] && destination="${user}@${host}"
 fi
 
-unset SSH_PROMPT_CONTEXT
+unset SSH_PROMPT_CONTEXT SSH_PROMPT_CONTEXT_PID
 if [[ -n "${destination}" ]]; then
     # The program that started ssh, then up to three of the programs above it.
     asked="" above="" last="" shown=0 pid=${PPID}
@@ -113,8 +119,9 @@ if [[ -n "${destination}" ]]; then
     [[ -n "${above}" ]] && context+=" (${above})"
     # A process can put control characters in its name.
     context="${context//[^[:print:]]/}"
-    export SSH_PROMPT_CONTEXT="${context}"
-    [[ -t 2 ]] && printf '%s\n' "${context}" >&2
+    export SSH_PROMPT_CONTEXT="${context}" SSH_PROMPT_CONTEXT_PID=$$
+    # ssh -q asks for no output of its own.
+    [[ -t 2 && "${loglevel}" != [Qq][Uu][Ii][Ee][Tt] ]] && printf '%s\n' "${context}" >&2
 fi
 
 exec "${real}" "$@"

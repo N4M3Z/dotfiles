@@ -100,6 +100,24 @@ check "apply to an account with the key in a comment" apply "${home}"
 printf '# %s\n%s\n' "${key_line}" "${key_line}" > "${WORKDIR}/want"
 check "a key in a comment does not count as held" same "${home}/.ssh/authorized_keys" "${WORKDIR}/want"
 
+# The key is in the file, but no line gives a plain login with it: a
+# certificate authority line, a line that runs a forced command, and a line
+# with the same text as its comment.
+home="${WORKDIR}/limited"
+mkdir -p "${home}/.ssh"
+printf '%s\n%s\n%s\n' \
+    "cert-authority ${key_type} ${key_blob} fixture-authority" \
+    "from=\"192.0.2.*\",command=\"/usr/bin/false\" ${key_type} ${key_blob} fixture-limited" \
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFixtureKeyOne ${key_blob}" \
+    > "${home}/.ssh/authorized_keys"
+cp "${home}/.ssh/authorized_keys" "${WORKDIR}/before"
+check "apply to an account with the key on limited lines" apply "${home}"
+{ cat "${WORKDIR}/before"; printf '%s\n' "${key_line}"; } > "${WORKDIR}/want"
+check "a limited line does not count as held" same "${home}/.ssh/authorized_keys" "${WORKDIR}/want"
+cp "${home}/.ssh/authorized_keys" "${WORKDIR}/first"
+check "a second apply to that account runs" apply "${home}"
+check "the plain line is added one time" same "${home}/.ssh/authorized_keys" "${WORKDIR}/first"
+
 if [[ ${failures} -gt 0 ]]; then
     cat "${WORKDIR}/apply.log"
     echo "test-authorized-keys: ${failures} failure(s)"
