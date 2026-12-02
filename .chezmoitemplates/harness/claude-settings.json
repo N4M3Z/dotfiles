@@ -376,6 +376,27 @@
       "rtk orb *",
       "orbctl *",
       "rtk orbctl *",
+      {{- /*
+      cua is excluded only for the forms that start and control a local
+      sandbox. The command sandbox blocks the cua runtime: it cannot write its
+      state under ~/.cua, and the create fails with "local runtime: Operation
+      not permitted" (probed on 0.31.1, 2026-12-02). Every other cua command
+      stays sandboxed on purpose: `agent` starts agents, and `do`, `host`,
+      `share` and `teleport` reach the owner's other computers through the
+      relay. The excluded forms still go through the permission rules.
+      */}}
+      "cua sandbox *",
+      "rtk cua sandbox *",
+      "rtk proxy cua sandbox *",
+      "cua sb *",
+      "rtk cua sb *",
+      "rtk proxy cua sb *",
+      "cua network *",
+      "rtk cua network *",
+      "rtk proxy cua network *",
+      "cua runtime *",
+      "rtk cua runtime *",
+      "rtk proxy cua runtime *",
       "jj *",
       "rtk jj *",
       {{- /*
