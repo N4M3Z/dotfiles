@@ -376,6 +376,55 @@
       "rtk orb *",
       "orbctl *",
       "rtk orbctl *",
+      {{- /*
+      cua is excluded only for the forms that start and control a local
+      sandbox. The command sandbox blocks the cua runtime: it cannot write its
+      state under ~/.cua, and the create fails with "local runtime: Operation
+      not permitted" (probed on 0.31.1, 2026-12-02). Every other cua command
+      stays sandboxed on purpose: `agent` starts agents, and `do`, `host`,
+      `share` and `teleport` reach the owner's other computers through the
+      relay. The excluded forms still go through the permission rules.
+      */}}
+      "cua sandbox *",
+      "rtk cua sandbox *",
+      "rtk proxy cua sandbox *",
+      "cua sb *",
+      "rtk cua sb *",
+      "rtk proxy cua sb *",
+      "cua network *",
+      "rtk cua network *",
+      "rtk proxy cua network *",
+      "cua runtime *",
+      "rtk cua runtime *",
+      "rtk proxy cua runtime *",
+      {{- /*
+      limactl is excluded only for the forms that control a Lima VM: list,
+      start, stop and shell. The command sandbox blocks them: limactl cannot
+      read the boot session id, so `list` reports each instance as "Broken"
+      and `start` fails with "failed to determine the boot session ID:
+      operation not permitted" (probed on Lima 2.3.0, 2026-12-02). Every other
+      limactl command stays sandboxed on purpose: `create` and `edit` decide
+      what a VM mounts, `copy` moves files between this Mac and a guest, and
+      `delete` removes a VM. The excluded forms still go through the
+      permission rules, and only `limactl list` is on the allow list:
+      `limactl start <new name>` creates a VM from the default template,
+      which mounts the home folder read-only, so `start` keeps its review.
+      */}}
+      "limactl list",
+      "rtk limactl list",
+      "rtk proxy limactl list",
+      "limactl list *",
+      "rtk limactl list *",
+      "rtk proxy limactl list *",
+      "limactl start *",
+      "rtk limactl start *",
+      "rtk proxy limactl start *",
+      "limactl stop *",
+      "rtk limactl stop *",
+      "rtk proxy limactl stop *",
+      "limactl shell *",
+      "rtk limactl shell *",
+      "rtk proxy limactl shell *",
       "jj *",
       "rtk jj *",
       {{- /*
