@@ -1261,6 +1261,51 @@ prefix_rule(
     decision="allow",
     justification="Moving files to Trash through RTK is the shared reversible-deletion path.",
 )
+# Lima VM control, mirroring sandbox.excludedCommands in the Claude settings.
+# limactl works only outside the sandbox. `list` runs there without a prompt.
+# start, stop and shell go through the review first: `limactl start` with a
+# new name creates a VM from the default template, which mounts the home
+# folder read-only. create, edit, copy and delete match no rule on purpose.
+prefix_rule(
+    pattern=["limactl", "list"],
+    decision="allow",
+    justification="Read-only query of local VM state.",
+)
+prefix_rule(
+    pattern=["rtk", "limactl", "list"],
+    decision="allow",
+    justification="Read-only query of local VM state.",
+)
+prefix_rule(
+    pattern=["limactl", "start"],
+    decision="prompt",
+    justification="Starts a local VM, and creates one when the name is new; the review decides.",
+)
+prefix_rule(
+    pattern=["rtk", "limactl", "start"],
+    decision="prompt",
+    justification="Starts a local VM, and creates one when the name is new; the review decides.",
+)
+prefix_rule(
+    pattern=["limactl", "stop"],
+    decision="prompt",
+    justification="Stops a local VM and the work that runs in it; the review decides.",
+)
+prefix_rule(
+    pattern=["rtk", "limactl", "stop"],
+    decision="prompt",
+    justification="Stops a local VM and the work that runs in it; the review decides.",
+)
+prefix_rule(
+    pattern=["limactl", "shell"],
+    decision="prompt",
+    justification="Runs a command inside a local VM, which can mount host folders; the review decides.",
+)
+prefix_rule(
+    pattern=["rtk", "limactl", "shell"],
+    decision="prompt",
+    justification="Runs a command inside a local VM, which can mount host folders; the review decides.",
+)
 prefix_rule(
     pattern=["git", "push", "--force"],
     decision="forbidden",
