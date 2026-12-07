@@ -8,6 +8,9 @@
 # The policy also turns off webhook tasks and browser cookie import. It locks T3 agent feedback,
 # guest sharing and provider update checks off, and keeps the cloud speech keys empty. It does
 # not control the feedback channels of the harnesses that T3 Code starts.
+# Each setting names one value by its path (agentFeedback.mode), never a whole object. T3 Code
+# compares a locked object with what its own settings give back, so the server refuses the file
+# and does not start after a build adds a field to that object.
 # The file on disk does not prove what a running server loaded: restart T3 Code, then run
 # `t3 policy show`.
 # Policy data: .chezmoidata/t3code.json. Windows machines: docs/decisions/DOT-0009.
