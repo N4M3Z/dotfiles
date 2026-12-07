@@ -21,8 +21,19 @@ is() {
     if [[ "$2" == "$3" ]]; then ok "$1"; else fail "$1"; printf '    got:  %s\n    want: %s\n' "$2" "$3"; fi
 }
 
-real_ssh="$(command -v ssh || true)"
-system_path="${PATH}"
+# The real ssh of this machine: the first ssh on PATH that is not a copy of
+# the wrapper. Where the dotfiles are applied, the wrapper itself leads PATH,
+# and a test that put it on PATH beside its own copy would make the two start
+# each other.
+real_ssh=""
+IFS=: read -ra path_folders <<< "${PATH}"
+for folder in "${path_folders[@]}"; do
+    candidate="${folder:-.}/ssh"
+    [[ -x "${candidate}" && ! -d "${candidate}" ]] || continue
+    grep -q "export SSH_PROMPT_CONTEXT=" "${candidate}" 2> /dev/null && continue
+    real_ssh="${candidate}"
+    break
+done
 
 mkdir -p "${tmp}/bin" "${tmp}/real" "${tmp}/git" "${tmp}/jj"
 cp "${ROOT}/dot_local/bin/executable_ssh" "${tmp}/bin/ssh"
@@ -42,6 +53,7 @@ fi
     printf 'named=%s\nown=%s\n' "${SSH_PROMPT_CONTEXT_PID-unset}" "$$"
     for arg in "$@"; do printf 'arg=%s\n' "${arg}"; done
 } > "${STUB_LOG}"
+echo call >> "${STUB_LOG}.calls"
 exit 7
 STUB
 # The stub prints STUB_REPLY, the word that the dialog script would print.
@@ -62,7 +74,7 @@ chmod +x "${tmp}/real/ssh" "${tmp}/real/osascript"
 
 export PATH="${tmp}/bin:${tmp}/real:/usr/bin:/bin"
 export STUB_LOG="${tmp}/ssh.log" STUB_DIALOG="${tmp}/dialog.log" STUB_SCRIPT="${tmp}/dialog.applescript"
-unset SSH_PROMPT_CONTEXT SSH_PROMPT_CONTEXT_PID SSH_ASKPASS_PROMPT SSH_CONNECTION
+unset SSH_PROMPT_CONTEXT SSH_PROMPT_CONTEXT_PID SSH_PROMPT_WRAPPERS SSH_ASKPASS_PROMPT SSH_CONNECTION
 unset STUB_NO_SETTINGS STUB_REPLY STUB_EXIT STUB_HOLD TERMINAL_INPUT
 
 # Two programs with known names, each a link to bash that runs a script named
@@ -163,6 +175,64 @@ fi
 is "ssh runs when the destination cannot be read" "$(logged arg)" "-V"
 is "a line from an outer ssh does not pass on" "$(logged context) $(logged named)" "unset unset"
 
+# Two copies of the wrapper on PATH, as where the dotfiles are applied and a
+# test brings its own copy: each takes the other for the real ssh. They must
+# reach the real ssh one time and stop. The second case has a copy of an
+# earlier version, which keeps no list of the copies that ran. Each case
+# runs in a process group of its own that ends after five seconds, so that
+# copies which start each other with no end cannot fill the process table.
+cat > "${tmp}/bounded.py" <<'PYTHON'
+import os, signal, subprocess, sys
+
+child = subprocess.Popen(sys.argv[2:], start_new_session=True)
+try:
+    sys.exit(child.wait(timeout=float(sys.argv[1])))
+except subprocess.TimeoutExpired:
+    os.killpg(child.pid, signal.SIGKILL)
+    child.wait()
+    sys.exit(124)
+PYTHON
+mkdir -p "${tmp}/second" "${tmp}/earlier"
+cp "${ROOT}/dot_local/bin/executable_ssh" "${tmp}/second/ssh"
+cat > "${tmp}/earlier/ssh" <<'EARLIER'
+#!/bin/bash
+# Stands for a copy of an earlier version: it asks the next ssh on PATH for
+# the settings, exports its line, and becomes that ssh. It keeps no list.
+self="${BASH_SOURCE[0]}"
+IFS=: read -ra folders <<< "${PATH}"
+for folder in "${folders[@]}"; do
+    candidate="${folder:-.}/ssh"
+    [[ -x "${candidate}" && ! -d "${candidate}" ]] || continue
+    [[ "${candidate}" -ef "${self}" ]] && continue
+    "${candidate}" -G "$@" > /dev/null 2>&1 < /dev/null
+    export SSH_PROMPT_CONTEXT="earlier" SSH_PROMPT_CONTEXT_PID=$$
+    exec "${candidate}" "$@"
+done
+exit 127
+EARLIER
+chmod +x "${tmp}/second/ssh" "${tmp}/earlier/ssh"
+if python3 "${tmp}/bounded.py" 5 true 2> /dev/null; then
+    for other in second earlier; do
+        : > "${STUB_LOG}.calls"
+        (cd "${tmp}/git" && PATH="${tmp}/bin:${tmp}/${other}:${tmp}/real:/usr/bin:/bin" \
+            python3 "${tmp}/bounded.py" 5 bash -c 'ssh -p 2222 fixture-box; exit $?' > /dev/null 2>&1)
+        is "beside a ${other} copy on PATH the real ssh's exit status comes back" "$?" 7
+        is "beside a ${other} copy the real ssh runs one time" "$(grep -c call "${STUB_LOG}.calls")" 1
+        is "beside a ${other} copy the real ssh gets the same arguments" "$(logged arg | tr '\n' '|')" "-p|2222|fixture-box|"
+        want="ssh to fixture-user@fixture-box"
+        carried="$(logged context)"
+        is "beside a ${other} copy the line still names the destination" "${carried:0:${#want}}" "${want}"
+    done
+    # The inner ssh of ProxyJump starts through the wrapper again, below the
+    # ssh that the wrapper became. It must reach the real ssh, not a copy.
+    : > "${STUB_LOG}.calls"
+    (cd "${tmp}/git" && SSH_PROMPT_WRAPPERS="${tmp}/bin/ssh" PATH="${tmp}/bin:${tmp}/second:${tmp}/real:/usr/bin:/bin" \
+        python3 "${tmp}/bounded.py" 5 bash -c 'ssh fixture-box; exit $?' > /dev/null 2>&1)
+    is "a wrapper that runs below itself reaches the real ssh" "$?$(grep -c call "${STUB_LOG}.calls")" "71"
+else
+    echo "skip the cases with two copies: this run cannot start python3"
+fi
+
 # The same line through the real ssh, when one is installed. A Match exec line
 # in a fixture config writes down what the real ssh received.
 if [[ -n "${real_ssh}" ]]; then
@@ -172,7 +242,7 @@ Host fixture-alias
     User fixture-user
 Match exec "printenv SSH_PROMPT_CONTEXT > '${tmp}/real-context'"
 CONFIG
-    (cd "${tmp}/git" && PATH="${tmp}/bin:${system_path}" bash <<< "ssh -F '${tmp}/config' -G fixture-alias" > /dev/null 2>&1)
+    (cd "${tmp}/git" && PATH="${tmp}/bin:$(dirname "${real_ssh}"):/usr/bin:/bin" bash <<< "ssh -F '${tmp}/config' -G fixture-alias" > /dev/null 2>&1)
     case "$(cat "${tmp}/real-context" 2> /dev/null)" in
         "ssh to fixture-user@fixture-alias"|"ssh to fixture-user@box.example.test")
             ok "the real ssh -G gives the destination: $(cat "${tmp}/real-context")" ;;

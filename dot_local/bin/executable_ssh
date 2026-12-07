@@ -23,16 +23,41 @@
 # Source: https://github.com/N4M3Z/dotfiles
 
 self="${BASH_SOURCE[0]}"
+[[ "${self}" == /* ]] || self="${PWD}/${self}"
+
+# The real ssh is the first ssh on PATH that is not this file. A second copy
+# of this file can be on PATH too: a test's copy, or a second install. Each
+# copy would take the other for the real ssh and start it, and that one the
+# first again, with no end. So each copy writes its path into
+# SSH_PROMPT_WRAPPERS and takes no path of that list as the real ssh. A copy
+# that finds its own path in the list was started below itself: by an ssh
+# that it started (the inner ssh of ProxyJump), or by a copy of an earlier
+# version that keeps no list. It then also leaves out each ssh that is a
+# copy of this file, which it knows by the line that exports
+# SSH_PROMPT_CONTEXT.
+wrappers=()
+[[ -z "${SSH_PROMPT_WRAPPERS:-}" ]] || IFS=: read -ra wrappers <<<"${SSH_PROMPT_WRAPPERS}"
+again=0
+for wrapper in ${wrappers[@]+"${wrappers[@]}"}; do
+    [[ "${wrapper}" -ef "${self}" ]] && again=1
+done
 real=""
 IFS=: read -ra folders <<<"${PATH}"
 for folder in "${folders[@]}"; do
     candidate="${folder:-.}/ssh"
     [[ -x "${candidate}" && ! -d "${candidate}" ]] || continue
     [[ "${candidate}" -ef "${self}" ]] && continue
+    listed=0
+    for wrapper in ${wrappers[@]+"${wrappers[@]}"}; do
+        [[ "${candidate}" -ef "${wrapper}" ]] && listed=1
+    done
+    [[ ${listed} -eq 1 ]] && continue
+    [[ ${again} -eq 1 ]] && grep -q "export SSH_PROMPT_CONTEXT=" "${candidate}" 2>/dev/null && continue
     real="${candidate}"
     break
 done
 [[ -n "${real}" ]] || { echo "ssh: no ssh program on PATH after ${self}" >&2; exit 127; }
+[[ ${again} -eq 1 ]] || export SSH_PROMPT_WRAPPERS="${SSH_PROMPT_WRAPPERS:+${SSH_PROMPT_WRAPPERS}:}${self}"
 
 # describe <command line>: set summary to the program and its first two plain
 # words, such as `git push origin`. Options, paths, and name=value words are
