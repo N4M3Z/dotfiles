@@ -58,7 +58,8 @@ $ErrorActionPreference = 'Stop'
 
 # The managed policy. T3 Code refuses to start when a machine has both a policy file and a
 # registry policy, so this script uses the file only. Each setting names one value by its path
-# and never a whole object: T3 Code refuses a locked object after a build adds a field to it.
+# and never a whole object: T3 Code refuses a value that is an object after a build adds a
+# field to that object.
 $policy = @'
 {
   "schemaVersion": 1,
