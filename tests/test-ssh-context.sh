@@ -30,7 +30,7 @@ IFS=: read -ra path_folders <<< "${PATH}"
 for folder in "${path_folders[@]}"; do
     candidate="${folder:-.}/ssh"
     [[ -x "${candidate}" && ! -d "${candidate}" ]] || continue
-    grep -q '^ *export SSH_PROMPT_CONTEXT=' "${candidate}" 2> /dev/null && continue
+    grep -q '^[[:space:]]*export SSH_PROMPT_CONTEXT=' "${candidate}" 2> /dev/null && continue
     real_ssh="${candidate}"
     break
 done
@@ -43,6 +43,7 @@ chmod +x "${tmp}/bin/ssh" "${tmp}/bin/ssh-askpass"
 cat > "${tmp}/real/ssh" <<'STUB'
 #!/bin/sh
 if [ "$1" = "-G" ]; then
+    echo asked >> "${STUB_LOG}.asked"
     [ -n "${STUB_NO_SETTINGS:-}" ] && exit 255
     printf 'host fixture-box\nuser fixture-user\nhostname box.example.test\nport 22\n'
     for arg in "$@"; do [ "${arg}" = "-q" ] && printf 'loglevel QUIET\n'; done
@@ -197,7 +198,11 @@ end_group() {
     ! kill -0 -- "-${bounded_job}" 2> /dev/null
 }
 trap 'end_group; command rm -rf "$tmp"' EXIT
-trap 'exit 130' INT TERM HUP
+# A signal ends the test through the EXIT trap. The shell also takes it as
+# an interrupt when it cannot start a process, so the line names both. It
+# goes to the test's own stderr, which a case may have sent elsewhere.
+exec 8>&2
+trap 'echo "test-ssh-context: interrupted by a signal, or the shell could not start a process (the process limit of the account)" >&8; exit 130' INT TERM HUP
 # bounded <seconds> <command...>: the command's status, 124 when the time ran
 # out and its process group was ended, or 125 when the group could not be
 # ended. The group is ended in every case, so no process of a case outlives
@@ -229,12 +234,14 @@ bounded() {
 # The bound itself: a case that starts a child and does not end is ended
 # after its time, with its child, and not after the child's own time.
 SECONDS=0
-bounded 2 bash -c 'echo "$$" > "$0"; sleep 30 & wait' "${tmp}/group" > /dev/null 2>&1
+bounded 2 bash -c 'sleep 30 & echo "$!" > "$0"; wait' "${tmp}/child" > /dev/null 2>&1
 is "a case that does not end is ended after its time" "$?" 124
-if [[ ${SECONDS} -le 10 ]] && ! kill -0 -- "-$(cat "${tmp}/group")" 2> /dev/null; then
-    ok "its whole process group is gone, in a few seconds"
+# The child itself must be gone: a group that was never made would leave it.
+if [[ ${SECONDS} -le 10 && "$(cat "${tmp}/child")" =~ ^[0-9]+$ ]] && ! kill -0 "$(cat "${tmp}/child")" 2> /dev/null; then
+    ok "the child of that case is gone too, in a few seconds"
 else
-    fail "its whole process group is gone, in a few seconds"
+    fail "the child of that case is gone too, in a few seconds"
+    kill "$(cat "${tmp}/child")" 2> /dev/null
 fi
 bounded 2 bash -c 'exit 5' > /dev/null 2>&1
 is "a case that ends gives its own status" "$?" 5
@@ -271,10 +278,16 @@ for other in second earlier; do
         label="beside the ${other} copy, ${first} first on PATH"
         : > "${STUB_LOG}"
         : > "${STUB_LOG}.calls"
+        : > "${STUB_LOG}.asked"
         bounded 3 env PATH="${order}:${tmp}/real:/usr/bin:/bin" \
             bash -c 'cd "$0" && ssh -p 2222 fixture-box' "${tmp}/git" > /dev/null 2>&1
         is "${label}: the real ssh's exit status comes back" "$?" 7
         is "${label}: the real ssh runs one time" "$(grep -c call "${STUB_LOG}.calls")" 1
+        # A wrapper that is asked for the settings by another wrapper passes
+        # the question on. So two copies of this version ask the real ssh two
+        # times, one time for each copy, and not three times.
+        [[ "${other}" != second ]] \
+            || is "${label}: the real ssh is asked for the settings two times" "$(grep -c asked "${STUB_LOG}.asked")" 2
         # Each copy that keeps the list starts one time on the way to the real
         # ssh: a copy that takes a listed copy again would start a third time.
         is "${label}: the wrapper starts two times on the way" "$(logged starts)" 2
@@ -294,6 +307,40 @@ bounded 3 env SSH_PROMPT_WRAPPERS="${tmp}/bin/ssh" PATH="${tmp}/bin:${tmp}/marke
     bash -c 'cd "$0" && ssh fixture-box' "${tmp}/git" > /dev/null 2>&1
 is "a wrapper that runs below itself reaches the real ssh" "$?$(grep -c call "${STUB_LOG}.calls")" "71"
 is "a wrapper that runs below itself starts no copy of the wrapper" "$(cat "${STUB_LOG}.copy")" ""
+
+# Another ssh wrapper that is no copy of this file, and that starts the next
+# ssh on PATH: the wrapper cannot know it, so the two start each other, and
+# only the fuse ends that. The chain must end by itself, with the fuse's
+# error, after some hundred starts at most: a wrapper that is asked for the
+# settings passes the question on, so the starts do not double at each step.
+mkdir -p "${tmp}/foreign"
+cat > "${tmp}/foreign/ssh" <<'FOREIGN'
+#!/bin/bash
+# Stands for an ssh wrapper of another kind: it becomes the next ssh on PATH.
+echo start >> "${STUB_LOG}.foreign"
+self="${BASH_SOURCE[0]}"
+IFS=: read -ra folders <<< "${PATH}"
+for folder in "${folders[@]}"; do
+    candidate="${folder:-.}/ssh"
+    [[ -x "${candidate}" && ! -d "${candidate}" ]] || continue
+    [[ "${candidate}" -ef "${self}" ]] && continue
+    exec "${candidate}" "$@"
+done
+exit 127
+FOREIGN
+chmod +x "${tmp}/foreign/ssh"
+: > "${STUB_LOG}.calls"
+: > "${STUB_LOG}.foreign"
+bounded 30 env PATH="${tmp}/bin:${tmp}/foreign:${tmp}/real:/usr/bin:/bin" \
+    bash -c 'cd "$0" && ssh fixture-box' "${tmp}/git" > /dev/null 2> "${tmp}/err"
+is "beside a wrapper of another kind the chain ends by the fuse, and the real ssh does not run" "$?$(grep -c call "${STUB_LOG}.calls")" "1270"
+starts="$(grep -c start "${STUB_LOG}.foreign")"
+if [[ ${starts} -ge 20 && ${starts} -le 300 ]]; then
+    ok "that chain ends after some hundred starts at most (${starts})"
+else
+    fail "that chain ends after some hundred starts at most (${starts})"
+fi
+if grep -qF "started 20 times in one chain" "${tmp}/err"; then ok "that chain ends with the fuse's error"; else fail "that chain ends with the fuse's error"; fi
 
 # The fuse: after twenty starts of the wrapper in one chain of processes the
 # next start ends with an error, and the real ssh does not run. The
@@ -315,7 +362,7 @@ if [[ -e "${tmp}/git/marker" ]]; then fail "a count runs no code"; else ok "a co
 # A later copy knows an earlier one by the line that exports the line for the
 # helper. The wrapper must keep that line in that form.
 is "the wrapper has its export line in the form that a copy is known by" \
-    "$(grep -c '^ *export SSH_PROMPT_CONTEXT=' "${tmp}/bin/ssh")" 1
+    "$(grep -c '^[[:space:]]*export SSH_PROMPT_CONTEXT=' "${tmp}/bin/ssh")" 1
 
 # The same line through the real ssh, when one is installed. A Match exec line
 # in a fixture config writes down what the real ssh received.

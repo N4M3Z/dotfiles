@@ -40,15 +40,21 @@ self="${BASH_SOURCE[0]}"
 # must keep that form, or a later copy does not know an earlier one.
 #
 # A fuse behind that: each copy counts the starts of the wrapper in its chain
-# of processes, in SSH_PROMPT_DEPTH. Copies that start each other with no end
-# hold more processes each round, until the account can start none. So after
-# twenty starts in one chain the next start ends with an error, whatever the
-# cause. A chain of jump hosts starts the wrapper one time for each host, far
-# below that. A count that is no plain number counts as none.
+# of processes, in SSH_PROMPT_DEPTH. Wrappers that start each other with no
+# end hold more processes each round, until the account can start none. So
+# after twenty starts in one chain the next start ends with an error,
+# whatever the cause. A chain of jump hosts starts the wrapper one time for
+# each host, far below that. A count that is no plain number counts as none.
+#
+# The wrapper starts the next ssh two times: one time with -G for the
+# settings, and one time to become it. With SSH_PROMPT_PROBE set, it is the
+# -G call of another wrapper: it then asks no -G of its own and only becomes
+# the next ssh. So a chain of wrappers grows by one start for each wrapper,
+# and the fuse ends a chain with no end after some hundred starts at most.
 depth="${SSH_PROMPT_DEPTH:-0}"
 [[ "${depth}" =~ ^(0|[1-9][0-9]{0,5})$ ]] || depth=0
 if [[ ${depth} -ge 20 ]]; then
-    echo "ssh: ${self}: the ssh wrapper started 20 times in one chain of processes. Two copies of it on PATH start each other: take one off PATH" >&2
+    echo "ssh: ${self}: the ssh wrapper started 20 times in one chain of processes. The likely cause: two ssh wrappers on PATH that start each other. Take one off PATH" >&2
     exit 127
 fi
 export SSH_PROMPT_DEPTH=$((depth + 1))
@@ -69,12 +75,14 @@ for folder in "${folders[@]}"; do
         [[ "${candidate}" -ef "${wrapper}" ]] && listed=1
     done
     [[ ${listed} -eq 1 ]] && continue
-    [[ ${again} -eq 1 ]] && grep -q '^ *export SSH_PROMPT_CONTEXT=' "${candidate}" 2>/dev/null && continue
+    [[ ${again} -eq 1 ]] && grep -q '^[[:space:]]*export SSH_PROMPT_CONTEXT=' "${candidate}" 2>/dev/null && continue
     real="${candidate}"
     break
 done
 [[ -n "${real}" ]] || { echo "ssh: no ssh program on PATH after ${self}" >&2; exit 127; }
 [[ ${again} -eq 1 ]] || export SSH_PROMPT_WRAPPERS="${SSH_PROMPT_WRAPPERS:+${SSH_PROMPT_WRAPPERS}:}${self}"
+# The -G call of another wrapper: pass it on, and ask nothing more.
+[[ -z "${SSH_PROMPT_PROBE:-}" ]] || exec "${real}" "$@"
 
 # describe <command line>: set summary to the program and its first two plain
 # words, such as `git push origin`. Options, paths, and name=value words are
@@ -118,7 +126,7 @@ describe() {
 }
 
 destination=""
-if settings="$("${real}" -G "$@" 2>/dev/null </dev/null)"; then
+if settings="$(SSH_PROMPT_PROBE=1 "${real}" -G "$@" 2>/dev/null </dev/null)"; then
     user="" host="" hostname="" loglevel=""
     while read -r name value; do
         case "${name}" in
