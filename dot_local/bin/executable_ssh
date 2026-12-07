@@ -19,7 +19,8 @@
 # times for one connection: here, and in the real ssh. The programs come from
 # the processes above this one. Both are hints for the owner and not proof,
 # because a program can start the real ssh directly and can name itself as it
-# likes. A problem in this file never stops ssh.
+# likes. A problem in this file never stops ssh, with one exception: copies
+# of this file that start each other with no end (the fuse below).
 # Source: https://github.com/N4M3Z/dotfiles
 
 self="${BASH_SOURCE[0]}"
@@ -35,6 +36,20 @@ self="${BASH_SOURCE[0]}"
 # version that keeps no list. It then also leaves out each ssh that is a
 # copy of this file, which it knows by the line that exports
 # SSH_PROMPT_CONTEXT.
+#
+# A fuse behind that: each copy counts the starts of the wrapper in its chain
+# of processes, in SSH_PROMPT_DEPTH. Copies that start each other with no end
+# hold more processes each round, until the account can start none. So the
+# twentieth start in one chain ends with an error, whatever the cause. A
+# chain of jump hosts starts the wrapper one time for each host, far below
+# that.
+depth="${SSH_PROMPT_DEPTH:-0}"
+[[ "${depth}" =~ ^[0-9]{1,6}$ ]] || depth=0
+if [[ ${depth} -ge 20 ]]; then
+    echo "ssh: ${self}: the ssh wrapper started 20 times in one chain of processes. Two copies of it on PATH start each other: take one off PATH" >&2
+    exit 127
+fi
+export SSH_PROMPT_DEPTH=$((depth + 1))
 wrappers=()
 [[ -z "${SSH_PROMPT_WRAPPERS:-}" ]] || IFS=: read -ra wrappers <<<"${SSH_PROMPT_WRAPPERS}"
 again=0

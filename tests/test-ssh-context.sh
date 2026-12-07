@@ -51,6 +51,7 @@ fi
 {
     printf 'context=%s\n' "${SSH_PROMPT_CONTEXT-unset}"
     printf 'named=%s\nown=%s\n' "${SSH_PROMPT_CONTEXT_PID-unset}" "$$"
+    printf 'starts=%s\n' "${SSH_PROMPT_DEPTH-unset}"
     for arg in "$@"; do printf 'arg=%s\n' "${arg}"; done
 } > "${STUB_LOG}"
 echo call >> "${STUB_LOG}.calls"
@@ -74,7 +75,7 @@ chmod +x "${tmp}/real/ssh" "${tmp}/real/osascript"
 
 export PATH="${tmp}/bin:${tmp}/real:/usr/bin:/bin"
 export STUB_LOG="${tmp}/ssh.log" STUB_DIALOG="${tmp}/dialog.log" STUB_SCRIPT="${tmp}/dialog.applescript"
-unset SSH_PROMPT_CONTEXT SSH_PROMPT_CONTEXT_PID SSH_PROMPT_WRAPPERS SSH_ASKPASS_PROMPT SSH_CONNECTION
+unset SSH_PROMPT_CONTEXT SSH_PROMPT_CONTEXT_PID SSH_PROMPT_WRAPPERS SSH_PROMPT_DEPTH SSH_ASKPASS_PROMPT SSH_CONNECTION
 unset STUB_NO_SETTINGS STUB_REPLY STUB_EXIT STUB_HOLD TERMINAL_INPUT
 
 # Two programs with known names, each a link to bash that runs a script named
@@ -177,22 +178,45 @@ is "a line from an outer ssh does not pass on" "$(logged context) $(logged named
 
 # Two copies of the wrapper on PATH, as where the dotfiles are applied and a
 # test brings its own copy: each takes the other for the real ssh. They must
-# reach the real ssh one time and stop. The second case has a copy of an
-# earlier version, which keeps no list of the copies that ran. Each case
-# runs in a process group of its own that ends after five seconds, so that
-# copies which start each other with no end cannot fill the process table.
-cat > "${tmp}/bounded.py" <<'PYTHON'
-import os, signal, subprocess, sys
-
-child = subprocess.Popen(sys.argv[2:], start_new_session=True)
-try:
-    sys.exit(child.wait(timeout=float(sys.argv[1])))
-except subprocess.TimeoutExpired:
-    os.killpg(child.pid, signal.SIGKILL)
-    child.wait()
-    sys.exit(124)
-PYTHON
-mkdir -p "${tmp}/second" "${tmp}/earlier"
+# reach the real ssh one time and stop, in both orders on PATH. The earlier
+# case has a stand-in for a copy of an earlier version, which keeps no list
+# of the copies that ran.
+#
+# Copies that start each other with no end hold more processes each round,
+# until the account can start none. So each case runs through bounded, which
+# ends the whole process group of the case after three seconds, and also
+# when a signal ends this test.
+bounded_job=""
+trap '[[ -n "${bounded_job}" ]] && kill -KILL -- "-${bounded_job}" 2> /dev/null; exit 130' INT TERM HUP
+# bounded <seconds> <command...>: the command's status, or 124 when the time
+# ran out and its process group was ended. Call it in this shell, not in a
+# subshell: the trap above reads bounded_job.
+bounded() {
+    local limit="$1" ticks=0 status
+    shift
+    # With job control on, the command gets a process group of its own.
+    set -m
+    "$@" &
+    bounded_job=$!
+    set +m
+    while kill -0 "${bounded_job}" 2> /dev/null; do
+        if [[ ${ticks} -ge $((limit * 10)) ]]; then
+            kill -KILL -- "-${bounded_job}" 2> /dev/null
+            wait "${bounded_job}" 2> /dev/null
+            bounded_job=""
+            return 124
+        fi
+        sleep 0.1
+        ticks=$((ticks + 1))
+    done
+    wait "${bounded_job}"
+    status=$?
+    bounded_job=""
+    return "${status}"
+}
+bounded 3 sleep 30 > /dev/null 2>&1
+is "a case that does not end is ended after its time" "$?" 124
+mkdir -p "${tmp}/second" "${tmp}/earlier" "${tmp}/marked"
 cp "${ROOT}/dot_local/bin/executable_ssh" "${tmp}/second/ssh"
 cat > "${tmp}/earlier/ssh" <<'EARLIER'
 #!/bin/bash
@@ -210,28 +234,55 @@ for folder in "${folders[@]}"; do
 done
 exit 127
 EARLIER
-chmod +x "${tmp}/second/ssh" "${tmp}/earlier/ssh"
-if python3 "${tmp}/bounded.py" 5 true 2> /dev/null; then
-    for other in second earlier; do
+cat > "${tmp}/marked/ssh" <<'MARKED'
+#!/bin/bash
+# Stands for another copy of the wrapper, and writes down each start.
+echo start >> "${STUB_LOG}.copy"
+export SSH_PROMPT_CONTEXT="copy" SSH_PROMPT_CONTEXT_PID=$$
+exec "${0%/marked/ssh}/real/ssh" "$@"
+MARKED
+chmod +x "${tmp}/second/ssh" "${tmp}/earlier/ssh" "${tmp}/marked/ssh"
+for other in second earlier; do
+    for order in "${tmp}/bin:${tmp}/${other}" "${tmp}/${other}:${tmp}/bin"; do
+        first="the wrapper"
+        [[ "${order}" == "${tmp}/bin:"* ]] || first="that copy"
+        label="beside the ${other} copy, ${first} first on PATH"
+        : > "${STUB_LOG}"
         : > "${STUB_LOG}.calls"
-        (cd "${tmp}/git" && PATH="${tmp}/bin:${tmp}/${other}:${tmp}/real:/usr/bin:/bin" \
-            python3 "${tmp}/bounded.py" 5 bash -c 'ssh -p 2222 fixture-box; exit $?' > /dev/null 2>&1)
-        is "beside a ${other} copy on PATH the real ssh's exit status comes back" "$?" 7
-        is "beside a ${other} copy the real ssh runs one time" "$(grep -c call "${STUB_LOG}.calls")" 1
-        is "beside a ${other} copy the real ssh gets the same arguments" "$(logged arg | tr '\n' '|')" "-p|2222|fixture-box|"
+        bounded 3 env PATH="${order}:${tmp}/real:/usr/bin:/bin" \
+            bash -c 'cd "$0" && ssh -p 2222 fixture-box' "${tmp}/git" > /dev/null 2>&1
+        is "${label}: the real ssh's exit status comes back" "$?" 7
+        is "${label}: the real ssh runs one time" "$(grep -c call "${STUB_LOG}.calls")" 1
+        # Each copy that keeps the list starts one time on the way to the real
+        # ssh: a copy that takes a listed copy again would start a third time.
+        is "${label}: the wrapper starts two times on the way" "$(logged starts)" 2
+        is "${label}: the real ssh gets the same arguments" "$(logged arg | tr '\n' '|')" "-p|2222|fixture-box|"
         want="ssh to fixture-user@fixture-box"
         carried="$(logged context)"
-        is "beside a ${other} copy the line still names the destination" "${carried:0:${#want}}" "${want}"
+        is "${label}: the line names the destination" "${carried:0:${#want}}" "${want}"
     done
-    # The inner ssh of ProxyJump starts through the wrapper again, below the
-    # ssh that the wrapper became. It must reach the real ssh, not a copy.
-    : > "${STUB_LOG}.calls"
-    (cd "${tmp}/git" && SSH_PROMPT_WRAPPERS="${tmp}/bin/ssh" PATH="${tmp}/bin:${tmp}/second:${tmp}/real:/usr/bin:/bin" \
-        python3 "${tmp}/bounded.py" 5 bash -c 'ssh fixture-box; exit $?' > /dev/null 2>&1)
-    is "a wrapper that runs below itself reaches the real ssh" "$?$(grep -c call "${STUB_LOG}.calls")" "71"
-else
-    echo "skip the cases with two copies: this run cannot start python3"
-fi
+done
+# The inner ssh of ProxyJump starts through the wrapper again, below the ssh
+# that the wrapper became. It must take the real ssh, and no copy of the
+# wrapper that sits before it on PATH: the stand-in writes down each start.
+: > "${STUB_LOG}"
+: > "${STUB_LOG}.calls"
+: > "${STUB_LOG}.copy"
+bounded 3 env SSH_PROMPT_WRAPPERS="${tmp}/bin/ssh" PATH="${tmp}/bin:${tmp}/marked:${tmp}/real:/usr/bin:/bin" \
+    bash -c 'cd "$0" && ssh fixture-box' "${tmp}/git" > /dev/null 2>&1
+is "a wrapper that runs below itself reaches the real ssh" "$?$(grep -c call "${STUB_LOG}.calls")" "71"
+is "a wrapper that runs below itself starts no copy of the wrapper" "$(cat "${STUB_LOG}.copy")" ""
+
+# The fuse: the twentieth start of the wrapper in one chain of processes ends
+# with an error, and the real ssh does not run. One start before that works.
+: > "${STUB_LOG}.calls"
+(cd "${tmp}/git" && SSH_PROMPT_DEPTH=20 bash <<< 'ssh fixture-box' > /dev/null 2> "${tmp}/err")
+is "the twentieth wrapper start in one chain ends with an error" "$?$(grep -c call "${STUB_LOG}.calls")" "1270"
+if grep -qF "start each other" "${tmp}/err"; then ok "that error names the cause"; else fail "that error names the cause"; fi
+(cd "${tmp}/git" && SSH_PROMPT_DEPTH=19 bash <<< 'ssh fixture-box' > /dev/null 2>&1)
+is "the start before that reaches the real ssh" "$?$(grep -c call "${STUB_LOG}.calls")" "71"
+(cd "${tmp}/git" && SSH_PROMPT_DEPTH='$(touch marker)' bash <<< 'ssh fixture-box' > /dev/null 2>&1)
+is "a count that is no number is taken as none" "$?" 7
 
 # The same line through the real ssh, when one is installed. A Match exec line
 # in a fixture config writes down what the real ssh received.
