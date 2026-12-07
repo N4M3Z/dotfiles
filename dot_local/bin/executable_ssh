@@ -35,16 +35,18 @@ self="${BASH_SOURCE[0]}"
 # that it started (the inner ssh of ProxyJump), or by a copy of an earlier
 # version that keeps no list. It then also leaves out each ssh that is a
 # copy of this file, which it knows by the line that exports
-# SSH_PROMPT_CONTEXT.
+# SSH_PROMPT_CONTEXT. Every version of this file has that line in that form,
+# `export SSH_PROMPT_CONTEXT=`, at the start of a line after its indent: it
+# must keep that form, or a later copy does not know an earlier one.
 #
 # A fuse behind that: each copy counts the starts of the wrapper in its chain
 # of processes, in SSH_PROMPT_DEPTH. Copies that start each other with no end
-# hold more processes each round, until the account can start none. So the
-# twentieth start in one chain ends with an error, whatever the cause. A
-# chain of jump hosts starts the wrapper one time for each host, far below
-# that.
+# hold more processes each round, until the account can start none. So after
+# twenty starts in one chain the next start ends with an error, whatever the
+# cause. A chain of jump hosts starts the wrapper one time for each host, far
+# below that. A count that is no plain number counts as none.
 depth="${SSH_PROMPT_DEPTH:-0}"
-[[ "${depth}" =~ ^[0-9]{1,6}$ ]] || depth=0
+[[ "${depth}" =~ ^(0|[1-9][0-9]{0,5})$ ]] || depth=0
 if [[ ${depth} -ge 20 ]]; then
     echo "ssh: ${self}: the ssh wrapper started 20 times in one chain of processes. Two copies of it on PATH start each other: take one off PATH" >&2
     exit 127
@@ -67,7 +69,7 @@ for folder in "${folders[@]}"; do
         [[ "${candidate}" -ef "${wrapper}" ]] && listed=1
     done
     [[ ${listed} -eq 1 ]] && continue
-    [[ ${again} -eq 1 ]] && grep -q "export SSH_PROMPT_CONTEXT=" "${candidate}" 2>/dev/null && continue
+    [[ ${again} -eq 1 ]] && grep -q '^ *export SSH_PROMPT_CONTEXT=' "${candidate}" 2>/dev/null && continue
     real="${candidate}"
     break
 done

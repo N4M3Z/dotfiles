@@ -30,7 +30,7 @@ IFS=: read -ra path_folders <<< "${PATH}"
 for folder in "${path_folders[@]}"; do
     candidate="${folder:-.}/ssh"
     [[ -x "${candidate}" && ! -d "${candidate}" ]] || continue
-    grep -q "export SSH_PROMPT_CONTEXT=" "${candidate}" 2> /dev/null && continue
+    grep -q '^ *export SSH_PROMPT_CONTEXT=' "${candidate}" 2> /dev/null && continue
     real_ssh="${candidate}"
     break
 done
@@ -187,12 +187,23 @@ is "a line from an outer ssh does not pass on" "$(logged context) $(logged named
 # ends the whole process group of the case after three seconds, and also
 # when a signal ends this test.
 bounded_job=""
-trap '[[ -n "${bounded_job}" ]] && kill -KILL -- "-${bounded_job}" 2> /dev/null; exit 130' INT TERM HUP
-# bounded <seconds> <command...>: the command's status, or 124 when the time
-# ran out and its process group was ended. Call it in this shell, not in a
-# subshell: the trap above reads bounded_job.
+# end_group: end every process of the case's group. Return 0 when the group
+# is gone.
+end_group() {
+    [[ -n "${bounded_job}" ]] || return 0
+    kill -KILL -- "-${bounded_job}" 2> /dev/null
+    wait "${bounded_job}" 2> /dev/null
+    sleep 0.1
+    ! kill -0 -- "-${bounded_job}" 2> /dev/null
+}
+trap 'end_group; command rm -rf "$tmp"' EXIT
+trap 'exit 130' INT TERM HUP
+# bounded <seconds> <command...>: the command's status, 124 when the time ran
+# out and its process group was ended, or 125 when the group could not be
+# ended. The group is ended in every case, so no process of a case outlives
+# it. Call it in this shell, not in a subshell: the traps read bounded_job.
 bounded() {
-    local limit="$1" ticks=0 status
+    local limit="$1" ticks=0 status=""
     shift
     # With job control on, the command gets a process group of its own.
     set -m
@@ -201,21 +212,32 @@ bounded() {
     set +m
     while kill -0 "${bounded_job}" 2> /dev/null; do
         if [[ ${ticks} -ge $((limit * 10)) ]]; then
-            kill -KILL -- "-${bounded_job}" 2> /dev/null
-            wait "${bounded_job}" 2> /dev/null
-            bounded_job=""
-            return 124
+            status=124
+            break
         fi
         sleep 0.1
         ticks=$((ticks + 1))
     done
-    wait "${bounded_job}"
-    status=$?
+    if [[ -z "${status}" ]]; then
+        wait "${bounded_job}"
+        status=$?
+    fi
+    end_group || status=125
     bounded_job=""
     return "${status}"
 }
-bounded 3 sleep 30 > /dev/null 2>&1
+# The bound itself: a case that starts a child and does not end is ended
+# after its time, with its child, and not after the child's own time.
+SECONDS=0
+bounded 2 bash -c 'echo "$$" > "$0"; sleep 30 & wait' "${tmp}/group" > /dev/null 2>&1
 is "a case that does not end is ended after its time" "$?" 124
+if [[ ${SECONDS} -le 10 ]] && ! kill -0 -- "-$(cat "${tmp}/group")" 2> /dev/null; then
+    ok "its whole process group is gone, in a few seconds"
+else
+    fail "its whole process group is gone, in a few seconds"
+fi
+bounded 2 bash -c 'exit 5' > /dev/null 2>&1
+is "a case that ends gives its own status" "$?" 5
 mkdir -p "${tmp}/second" "${tmp}/earlier" "${tmp}/marked"
 cp "${ROOT}/dot_local/bin/executable_ssh" "${tmp}/second/ssh"
 cat > "${tmp}/earlier/ssh" <<'EARLIER'
@@ -273,16 +295,27 @@ bounded 3 env SSH_PROMPT_WRAPPERS="${tmp}/bin/ssh" PATH="${tmp}/bin:${tmp}/marke
 is "a wrapper that runs below itself reaches the real ssh" "$?$(grep -c call "${STUB_LOG}.calls")" "71"
 is "a wrapper that runs below itself starts no copy of the wrapper" "$(cat "${STUB_LOG}.copy")" ""
 
-# The fuse: the twentieth start of the wrapper in one chain of processes ends
-# with an error, and the real ssh does not run. One start before that works.
+# The fuse: after twenty starts of the wrapper in one chain of processes the
+# next start ends with an error, and the real ssh does not run. The
+# twentieth start itself works.
 : > "${STUB_LOG}.calls"
 (cd "${tmp}/git" && SSH_PROMPT_DEPTH=20 bash <<< 'ssh fixture-box' > /dev/null 2> "${tmp}/err")
-is "the twentieth wrapper start in one chain ends with an error" "$?$(grep -c call "${STUB_LOG}.calls")" "1270"
+is "a wrapper start after twenty starts in one chain ends with an error" "$?$(grep -c call "${STUB_LOG}.calls")" "1270"
 if grep -qF "start each other" "${tmp}/err"; then ok "that error names the cause"; else fail "that error names the cause"; fi
 (cd "${tmp}/git" && SSH_PROMPT_DEPTH=19 bash <<< 'ssh fixture-box' > /dev/null 2>&1)
-is "the start before that reaches the real ssh" "$?$(grep -c call "${STUB_LOG}.calls")" "71"
-(cd "${tmp}/git" && SSH_PROMPT_DEPTH='$(touch marker)' bash <<< 'ssh fixture-box' > /dev/null 2>&1)
-is "a count that is no number is taken as none" "$?" 7
+is "the twentieth start reaches the real ssh" "$?$(grep -c call "${STUB_LOG}.calls") $(logged starts)" "71 20"
+# A count from outside is text of another program: a form that the shell
+# would run, and a number with a leading zero, both count as none.
+for count in 'x[$(touch marker)]' '08' '1 + 1'; do
+    (cd "${tmp}/git" && SSH_PROMPT_DEPTH="${count}" bash <<< 'ssh fixture-box' > /dev/null 2> "${tmp}/err")
+    is "the count ${count} is taken as none" "$? $(logged starts) $(cat "${tmp}/err")" "7 1 "
+done
+if [[ -e "${tmp}/git/marker" ]]; then fail "a count runs no code"; else ok "a count runs no code"; fi
+
+# A later copy knows an earlier one by the line that exports the line for the
+# helper. The wrapper must keep that line in that form.
+is "the wrapper has its export line in the form that a copy is known by" \
+    "$(grep -c '^ *export SSH_PROMPT_CONTEXT=' "${tmp}/bin/ssh")" 1
 
 # The same line through the real ssh, when one is installed. A Match exec line
 # in a fixture config writes down what the real ssh received.
