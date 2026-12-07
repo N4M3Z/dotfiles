@@ -36,10 +36,11 @@ controls=(
     'limits.webhookTasks is false|.limits.webhookTasks == false'
     'limits.browserCookieImport is false|.limits.browserCookieImport == false'
     'the preview tunnel stays on: T3 0.1.11 refuses the key, and the tunnel stays between the machines|.limits | has("previewTunnel") | not'
-    'agentFeedback is locked off|.settings.agentFeedback | .locked == true and .value.mode == "off"'
+    'agentFeedback is locked off|.settings["agentFeedback.mode"] | .locked == true and .value == "off"'
     'guestSharingEnabled is locked off|.settings.guestSharingEnabled | .locked == true and .value == false'
     'enableProviderUpdateChecks is locked off|.settings.enableProviderUpdateChecks | .locked == true and .value == false'
-    'cloudSpeechCredentials is locked empty|.settings.cloudSpeechCredentials | .locked == true and (.value | keys == ["openai", "openrouter", "xai"] and all(.[]; . == ""))'
+    'the cloud speech key of each provider is locked empty|[.settings["cloudSpeechCredentials.openai", "cloudSpeechCredentials.xai", "cloudSpeechCredentials.openrouter"]] | all(.[]; .locked == true and .value == "")'
+    'no setting holds an object or a list: T3 refuses a locked object after a build adds a field to it, and then does not start|[.settings[].value | type] | all(.[]; . == "string" or . == "boolean" or . == "number")'
     'no provider limit is set before the owner decides|.limits | has("providers") | not'
 )
 for control in "${controls[@]}"; do

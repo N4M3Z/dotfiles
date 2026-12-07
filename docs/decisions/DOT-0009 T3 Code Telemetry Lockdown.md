@@ -74,6 +74,11 @@ source proposal until the owner resolves the conflict below.
 - `.chezmoidata/t3code.json` holds the policy. Its limits turn off telemetry, T3 Connect, webhook
   tasks and browser cookie import. Its locked settings keep agent feedback, guest sharing and
   provider update checks off, and keep the cloud speech keys empty.
+  Each locked setting names one value by its path, such as `agentFeedback.mode`, and never a
+  whole object. T3 Code compares a locked object with what its own settings give back, so a
+  build that adds a field to the object refuses the file. T3 Code 0.1.15-nightly.20261207.5864
+  added the `elevenlabs` speech key, refused the object form of `cloudSpeechCredentials`, and
+  did not start. The 0.1.14 builds 5492, 5611 and 5690 and that 0.1.15 build accept the path form.
   `limits.connect: false` disables T3 Connect without disabling direct remote access: a review
   on Cortex on 2026-11-26 found that it turns off the cloud relay only, and that direct environment
   links survive because the policy sets no `clients` limit.
@@ -200,6 +205,10 @@ This decision is not complete until each of these items has evidence.
   mobile and hosted apps, which have no policy.
 - T3 Code accepts the lock on empty cloud speech keys. No test shows that a key stored before
   the lock stops working.
+- The policy does not lock the `elevenlabs` speech key. The 0.1.14 builds refuse a path that
+  they do not know, so the lock waits until no machine keeps a 0.1.14 build.
+- T3 Code updates itself, and no check runs between a download and the restart. A later build
+  can still refuse the installed policy for another reason, and then it does not start.
 - A machine without the `t3` command gets no policy, and `chezmoi apply` reports an error there.
 - On Cortex, remove T3 0.1.11 and move the background service to the current build before the
   policy, so no rollback starts a build that refuses it.
