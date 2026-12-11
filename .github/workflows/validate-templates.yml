@@ -98,6 +98,9 @@ jobs:
             - name: Validate just tree
               run: bash tests/validate-just-tree.sh
 
+            - name: Test headless Chrome wrapper
+              run: bash tests/test-chrome-headless.sh
+
             - name: Install zsh
               run: |
                   sudo apt-get update
