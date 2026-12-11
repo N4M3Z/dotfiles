@@ -39,8 +39,9 @@ controls=(
     'agentFeedback is locked off|.settings["agentFeedback.mode"] | .locked == true and .value == "off"'
     'guestSharingEnabled is locked off|.settings.guestSharingEnabled | .locked == true and .value == false'
     'enableProviderUpdateChecks is locked off|.settings.enableProviderUpdateChecks | .locked == true and .value == false'
-    'the cloud speech key of each provider is locked empty|[.settings["cloudSpeechCredentials.openai", "cloudSpeechCredentials.xai", "cloudSpeechCredentials.openrouter"]] | all(.[]; .locked == true and .value == "")'
-    'no setting holds an object or a list: T3 refuses a locked object after a build adds a field to it, and then does not start|[.settings[].value | type] | all(.[]; . == "string" or . == "boolean" or . == "number")'
+    'the openai, xai and openrouter speech keys are locked empty|[.settings["cloudSpeechCredentials.openai", "cloudSpeechCredentials.xai", "cloudSpeechCredentials.openrouter"]] | all(.[]; .locked == true and .value == "")'
+    'no setting has an object or a list as its value: T3 refuses such a value after a build adds a field to it, and then does not start|[.settings[].value | type] | all(.[]; . == "string" or . == "boolean" or . == "number")'
+    'the policy holds these settings and no other: check a new path with every installed T3 build first, because an older build refuses a path that it does not know|.settings | keys == ["agentFeedback.mode", "cloudSpeechCredentials.openai", "cloudSpeechCredentials.openrouter", "cloudSpeechCredentials.xai", "defaultRuntimeMode", "enableProviderUpdateChecks", "guestSharingEnabled"]'
     'no provider limit is set before the owner decides|.limits | has("providers") | not'
 )
 for control in "${controls[@]}"; do
@@ -509,6 +510,24 @@ if command -v t3 >/dev/null 2>&1; then
         pass 'the installed T3 build accepts the policy file'
     else
         fail 'the installed T3 build rejects the policy file'
+    fi
+
+    # A path lock does not cover a value that a later build adds to the same group: that value
+    # starts without a lock. The installed build lists its values, and each one below
+    # agentFeedback or cloudSpeechCredentials needs a lock. The elevenlabs key is the one known
+    # exception: the 0.1.14 builds refuse its path (DOT-0009).
+    if t3 policy settings 2>/dev/null | sed -n 's/^\([A-Za-z0-9.]*\) = .*/\1/p' > "${tmp}/build-paths" \
+        && [[ -s "${tmp}/build-paths" ]]; then
+        jq -r '.settings | keys[]' "${tmp}/policy.json" > "${tmp}/policy-paths"
+        open_paths="$(grep -E '^(agentFeedback|cloudSpeechCredentials)\.' "${tmp}/build-paths" \
+            | grep -vxFf "${tmp}/policy-paths" | grep -vxF 'cloudSpeechCredentials.elevenlabs' || true)"
+        if [[ -z "${open_paths}" ]]; then
+            pass 'the policy locks each feedback and speech value of the installed T3 build, the elevenlabs key aside'
+        else
+            fail "the installed T3 build has a feedback or speech value without a lock: ${open_paths//$'\n'/ }"
+        fi
+    else
+        fail 'the installed T3 build did not list its settings (t3 policy settings)'
     fi
 else
     skip 't3 is not installed: no T3 build checked the policy file'

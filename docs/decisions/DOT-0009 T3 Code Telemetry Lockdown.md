@@ -73,10 +73,11 @@ source proposal until the owner resolves the conflict below.
 
 - `.chezmoidata/t3code.json` holds the policy. Its limits turn off telemetry, T3 Connect, webhook
   tasks and browser cookie import. Its locked settings keep agent feedback, guest sharing and
-  provider update checks off, and keep the cloud speech keys empty.
-  Each locked setting names one value by its path, such as `agentFeedback.mode`, and never a
-  whole object. T3 Code compares a locked object with what its own settings give back, so a
-  build that adds a field to the object refuses the file. T3 Code 0.1.15-nightly.20261207.5864
+  provider update checks off, and keep the `openai`, `xai` and `openrouter` speech keys empty.
+  Each setting names one value by its path, such as `agentFeedback.mode`, and never a whole
+  object. T3 Code compares each value in the policy, locked or not, with what its own settings
+  give back, so a build that adds a field to an object refuses a value that is that object.
+  `agentFeedback` holds only `mode`. T3 Code 0.1.15-nightly.20261207.5864
   added the `elevenlabs` speech key, refused the object form of `cloudSpeechCredentials`, and
   did not start. The 0.1.14 builds 5492, 5611 and 5690 and that 0.1.15 build accept the path form.
   `limits.connect: false` disables T3 Connect without disabling direct remote access: a review
@@ -206,7 +207,13 @@ This decision is not complete until each of these items has evidence.
 - T3 Code accepts the lock on empty cloud speech keys. No test shows that a key stored before
   the lock stops working.
 - The policy does not lock the `elevenlabs` speech key. The 0.1.14 builds refuse a path that
-  they do not know, so the lock waits until no machine keeps a 0.1.14 build.
+  they do not know, so the lock waits until no machine keeps a 0.1.14 build. Until then a user,
+  or an agent that may write settings, can store an ElevenLabs key on a 0.1.15 build.
+- A path lock does not cover a value that a later build adds to `agentFeedback` or
+  `cloudSpeechCredentials`. That value starts without a lock, and T3 Code gives no warning.
+  `tests/test-t3code-privacy.sh` fails on a machine whose installed build lists such a value.
+- No run shows that a locked path stops a change in the app. T3 Code's source treats a locked
+  path, each path below it and each path above it as locked.
 - T3 Code updates itself, and no check runs between a download and the restart. A later build
   can still refuse the installed policy for another reason, and then it does not start.
 - A machine without the `t3` command gets no policy, and `chezmoi apply` reports an error there.
