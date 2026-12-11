@@ -21,8 +21,19 @@ is() {
     if [[ "$2" == "$3" ]]; then ok "$1"; else fail "$1"; printf '    got:  %s\n    want: %s\n' "$2" "$3"; fi
 }
 
-real_ssh="$(command -v ssh || true)"
-system_path="${PATH}"
+# The real ssh of this machine: the first ssh on PATH that is not a copy of
+# the wrapper. Where the dotfiles are applied, the wrapper itself leads PATH,
+# and a test that put it on PATH beside its own copy would make the two start
+# each other.
+real_ssh=""
+IFS=: read -ra path_folders <<< "${PATH}"
+for folder in "${path_folders[@]}"; do
+    candidate="${folder:-.}/ssh"
+    [[ -x "${candidate}" && ! -d "${candidate}" ]] || continue
+    grep -q '^[[:space:]]*export SSH_PROMPT_CONTEXT=' "${candidate}" 2> /dev/null && continue
+    real_ssh="${candidate}"
+    break
+done
 
 mkdir -p "${tmp}/bin" "${tmp}/real" "${tmp}/git" "${tmp}/jj"
 cp "${ROOT}/dot_local/bin/executable_ssh" "${tmp}/bin/ssh"
@@ -32,6 +43,7 @@ chmod +x "${tmp}/bin/ssh" "${tmp}/bin/ssh-askpass"
 cat > "${tmp}/real/ssh" <<'STUB'
 #!/bin/sh
 if [ "$1" = "-G" ]; then
+    echo asked >> "${STUB_LOG}.asked"
     [ -n "${STUB_NO_SETTINGS:-}" ] && exit 255
     printf 'host fixture-box\nuser fixture-user\nhostname box.example.test\nport 22\n'
     for arg in "$@"; do [ "${arg}" = "-q" ] && printf 'loglevel QUIET\n'; done
@@ -40,8 +52,10 @@ fi
 {
     printf 'context=%s\n' "${SSH_PROMPT_CONTEXT-unset}"
     printf 'named=%s\nown=%s\n' "${SSH_PROMPT_CONTEXT_PID-unset}" "$$"
+    printf 'starts=%s\n' "${SSH_PROMPT_DEPTH-unset}"
     for arg in "$@"; do printf 'arg=%s\n' "${arg}"; done
 } > "${STUB_LOG}"
+echo call >> "${STUB_LOG}.calls"
 exit 7
 STUB
 # The stub prints STUB_REPLY, the word that the dialog script would print.
@@ -62,7 +76,7 @@ chmod +x "${tmp}/real/ssh" "${tmp}/real/osascript"
 
 export PATH="${tmp}/bin:${tmp}/real:/usr/bin:/bin"
 export STUB_LOG="${tmp}/ssh.log" STUB_DIALOG="${tmp}/dialog.log" STUB_SCRIPT="${tmp}/dialog.applescript"
-unset SSH_PROMPT_CONTEXT SSH_PROMPT_CONTEXT_PID SSH_ASKPASS_PROMPT SSH_CONNECTION
+unset SSH_PROMPT_CONTEXT SSH_PROMPT_CONTEXT_PID SSH_PROMPT_WRAPPERS SSH_PROMPT_DEPTH SSH_ASKPASS_PROMPT SSH_CONNECTION
 unset STUB_NO_SETTINGS STUB_REPLY STUB_EXIT STUB_HOLD TERMINAL_INPUT
 
 # Two programs with known names, each a link to bash that runs a script named
@@ -163,6 +177,193 @@ fi
 is "ssh runs when the destination cannot be read" "$(logged arg)" "-V"
 is "a line from an outer ssh does not pass on" "$(logged context) $(logged named)" "unset unset"
 
+# Two copies of the wrapper on PATH, as where the dotfiles are applied and a
+# test brings its own copy: each takes the other for the real ssh. They must
+# reach the real ssh one time and stop, in both orders on PATH. The earlier
+# case has a stand-in for a copy of an earlier version, which keeps no list
+# of the copies that ran.
+#
+# Copies that start each other with no end hold more processes each round,
+# until the account can start none. So each case runs through bounded, which
+# ends the whole process group of the case after three seconds, and also
+# when a signal ends this test.
+bounded_job=""
+# end_group: end every process of the case's group. Return 0 when the group
+# is gone.
+end_group() {
+    [[ -n "${bounded_job}" ]] || return 0
+    kill -KILL -- "-${bounded_job}" 2> /dev/null
+    wait "${bounded_job}" 2> /dev/null
+    sleep 0.1
+    ! kill -0 -- "-${bounded_job}" 2> /dev/null
+}
+trap 'end_group; command rm -rf "$tmp"' EXIT
+# A signal ends the test through the EXIT trap. The shell also takes it as
+# an interrupt when it cannot start a process, so the line names both. It
+# goes to the test's own stderr, which a case may have sent elsewhere.
+exec 8>&2
+trap 'echo "test-ssh-context: interrupted by a signal, or the shell could not start a process (the process limit of the account)" >&8; exit 130' INT TERM HUP
+# bounded <seconds> <command...>: the command's status, 124 when the time ran
+# out and its process group was ended, or 125 when the group could not be
+# ended. The group is ended in every case, so no process of a case outlives
+# it. Call it in this shell, not in a subshell: the traps read bounded_job.
+bounded() {
+    local limit="$1" ticks=0 status=""
+    shift
+    # With job control on, the command gets a process group of its own.
+    set -m
+    "$@" &
+    bounded_job=$!
+    set +m
+    while kill -0 "${bounded_job}" 2> /dev/null; do
+        if [[ ${ticks} -ge $((limit * 10)) ]]; then
+            status=124
+            break
+        fi
+        sleep 0.1
+        ticks=$((ticks + 1))
+    done
+    if [[ -z "${status}" ]]; then
+        wait "${bounded_job}"
+        status=$?
+    fi
+    end_group || status=125
+    bounded_job=""
+    return "${status}"
+}
+# The bound itself: a case that starts a child and does not end is ended
+# after its time, with its child, and not after the child's own time.
+SECONDS=0
+bounded 2 bash -c 'sleep 30 & echo "$!" > "$0"; wait' "${tmp}/child" > /dev/null 2>&1
+is "a case that does not end is ended after its time" "$?" 124
+# The child itself must be gone: a group that was never made would leave it.
+if [[ ${SECONDS} -le 10 && "$(cat "${tmp}/child")" =~ ^[0-9]+$ ]] && ! kill -0 "$(cat "${tmp}/child")" 2> /dev/null; then
+    ok "the child of that case is gone too, in a few seconds"
+else
+    fail "the child of that case is gone too, in a few seconds"
+    kill "$(cat "${tmp}/child")" 2> /dev/null
+fi
+bounded 2 bash -c 'exit 5' > /dev/null 2>&1
+is "a case that ends gives its own status" "$?" 5
+mkdir -p "${tmp}/second" "${tmp}/earlier" "${tmp}/marked"
+cp "${ROOT}/dot_local/bin/executable_ssh" "${tmp}/second/ssh"
+cat > "${tmp}/earlier/ssh" <<'EARLIER'
+#!/bin/bash
+# Stands for a copy of an earlier version: it asks the next ssh on PATH for
+# the settings, exports its line, and becomes that ssh. It keeps no list.
+self="${BASH_SOURCE[0]}"
+IFS=: read -ra folders <<< "${PATH}"
+for folder in "${folders[@]}"; do
+    candidate="${folder:-.}/ssh"
+    [[ -x "${candidate}" && ! -d "${candidate}" ]] || continue
+    [[ "${candidate}" -ef "${self}" ]] && continue
+    "${candidate}" -G "$@" > /dev/null 2>&1 < /dev/null
+    export SSH_PROMPT_CONTEXT="earlier" SSH_PROMPT_CONTEXT_PID=$$
+    exec "${candidate}" "$@"
+done
+exit 127
+EARLIER
+cat > "${tmp}/marked/ssh" <<'MARKED'
+#!/bin/bash
+# Stands for another copy of the wrapper, and writes down each start.
+echo start >> "${STUB_LOG}.copy"
+export SSH_PROMPT_CONTEXT="copy" SSH_PROMPT_CONTEXT_PID=$$
+exec "${0%/marked/ssh}/real/ssh" "$@"
+MARKED
+chmod +x "${tmp}/second/ssh" "${tmp}/earlier/ssh" "${tmp}/marked/ssh"
+for other in second earlier; do
+    for order in "${tmp}/bin:${tmp}/${other}" "${tmp}/${other}:${tmp}/bin"; do
+        first="the wrapper"
+        [[ "${order}" == "${tmp}/bin:"* ]] || first="that copy"
+        label="beside the ${other} copy, ${first} first on PATH"
+        : > "${STUB_LOG}"
+        : > "${STUB_LOG}.calls"
+        : > "${STUB_LOG}.asked"
+        bounded 3 env PATH="${order}:${tmp}/real:/usr/bin:/bin" \
+            bash -c 'cd "$0" && ssh -p 2222 fixture-box' "${tmp}/git" > /dev/null 2>&1
+        is "${label}: the real ssh's exit status comes back" "$?" 7
+        is "${label}: the real ssh runs one time" "$(grep -c call "${STUB_LOG}.calls")" 1
+        # A wrapper that is asked for the settings by another wrapper passes
+        # the question on. So two copies of this version ask the real ssh two
+        # times, one time for each copy, and not three times.
+        [[ "${other}" != second ]] \
+            || is "${label}: the real ssh is asked for the settings two times" "$(grep -c asked "${STUB_LOG}.asked")" 2
+        # Each copy that keeps the list starts one time on the way to the real
+        # ssh: a copy that takes a listed copy again would start a third time.
+        is "${label}: the wrapper starts two times on the way" "$(logged starts)" 2
+        is "${label}: the real ssh gets the same arguments" "$(logged arg | tr '\n' '|')" "-p|2222|fixture-box|"
+        want="ssh to fixture-user@fixture-box"
+        carried="$(logged context)"
+        is "${label}: the line names the destination" "${carried:0:${#want}}" "${want}"
+    done
+done
+# The inner ssh of ProxyJump starts through the wrapper again, below the ssh
+# that the wrapper became. It must take the real ssh, and no copy of the
+# wrapper that sits before it on PATH: the stand-in writes down each start.
+: > "${STUB_LOG}"
+: > "${STUB_LOG}.calls"
+: > "${STUB_LOG}.copy"
+bounded 3 env SSH_PROMPT_WRAPPERS="${tmp}/bin/ssh" PATH="${tmp}/bin:${tmp}/marked:${tmp}/real:/usr/bin:/bin" \
+    bash -c 'cd "$0" && ssh fixture-box' "${tmp}/git" > /dev/null 2>&1
+is "a wrapper that runs below itself reaches the real ssh" "$?$(grep -c call "${STUB_LOG}.calls")" "71"
+is "a wrapper that runs below itself starts no copy of the wrapper" "$(cat "${STUB_LOG}.copy")" ""
+
+# Another ssh wrapper that is no copy of this file, and that starts the next
+# ssh on PATH: the wrapper cannot know it, so the two start each other, and
+# only the fuse ends that. The chain must end by itself, with the fuse's
+# error, after some hundred starts at most: a wrapper that is asked for the
+# settings passes the question on, so the starts do not double at each step.
+mkdir -p "${tmp}/foreign"
+cat > "${tmp}/foreign/ssh" <<'FOREIGN'
+#!/bin/bash
+# Stands for an ssh wrapper of another kind: it becomes the next ssh on PATH.
+echo start >> "${STUB_LOG}.foreign"
+self="${BASH_SOURCE[0]}"
+IFS=: read -ra folders <<< "${PATH}"
+for folder in "${folders[@]}"; do
+    candidate="${folder:-.}/ssh"
+    [[ -x "${candidate}" && ! -d "${candidate}" ]] || continue
+    [[ "${candidate}" -ef "${self}" ]] && continue
+    exec "${candidate}" "$@"
+done
+exit 127
+FOREIGN
+chmod +x "${tmp}/foreign/ssh"
+: > "${STUB_LOG}.calls"
+: > "${STUB_LOG}.foreign"
+bounded 30 env PATH="${tmp}/bin:${tmp}/foreign:${tmp}/real:/usr/bin:/bin" \
+    bash -c 'cd "$0" && ssh fixture-box' "${tmp}/git" > /dev/null 2> "${tmp}/err"
+is "beside a wrapper of another kind the chain ends by the fuse, and the real ssh does not run" "$?$(grep -c call "${STUB_LOG}.calls")" "1270"
+starts="$(grep -c start "${STUB_LOG}.foreign")"
+if [[ ${starts} -ge 20 && ${starts} -le 300 ]]; then
+    ok "that chain ends after some hundred starts at most (${starts})"
+else
+    fail "that chain ends after some hundred starts at most (${starts})"
+fi
+if grep -qF "started 20 times in one chain" "${tmp}/err"; then ok "that chain ends with the fuse's error"; else fail "that chain ends with the fuse's error"; fi
+
+# The fuse: after twenty starts of the wrapper in one chain of processes the
+# next start ends with an error, and the real ssh does not run. The
+# twentieth start itself works.
+: > "${STUB_LOG}.calls"
+(cd "${tmp}/git" && SSH_PROMPT_DEPTH=20 bash <<< 'ssh fixture-box' > /dev/null 2> "${tmp}/err")
+is "a wrapper start after twenty starts in one chain ends with an error" "$?$(grep -c call "${STUB_LOG}.calls")" "1270"
+if grep -qF "start each other" "${tmp}/err"; then ok "that error names the cause"; else fail "that error names the cause"; fi
+(cd "${tmp}/git" && SSH_PROMPT_DEPTH=19 bash <<< 'ssh fixture-box' > /dev/null 2>&1)
+is "the twentieth start reaches the real ssh" "$?$(grep -c call "${STUB_LOG}.calls") $(logged starts)" "71 20"
+# A count from outside is text of another program: a form that the shell
+# would run, and a number with a leading zero, both count as none.
+for count in 'x[$(touch marker)]' '08' '1 + 1'; do
+    (cd "${tmp}/git" && SSH_PROMPT_DEPTH="${count}" bash <<< 'ssh fixture-box' > /dev/null 2> "${tmp}/err")
+    is "the count ${count} is taken as none" "$? $(logged starts) $(cat "${tmp}/err")" "7 1 "
+done
+if [[ -e "${tmp}/git/marker" ]]; then fail "a count runs no code"; else ok "a count runs no code"; fi
+
+# A later copy knows an earlier one by the line that exports the line for the
+# helper. The wrapper must keep that line in that form.
+is "the wrapper has its export line in the form that a copy is known by" \
+    "$(grep -c '^[[:space:]]*export SSH_PROMPT_CONTEXT=' "${tmp}/bin/ssh")" 1
+
 # The same line through the real ssh, when one is installed. A Match exec line
 # in a fixture config writes down what the real ssh received.
 if [[ -n "${real_ssh}" ]]; then
@@ -172,7 +373,7 @@ Host fixture-alias
     User fixture-user
 Match exec "printenv SSH_PROMPT_CONTEXT > '${tmp}/real-context'"
 CONFIG
-    (cd "${tmp}/git" && PATH="${tmp}/bin:${system_path}" bash <<< "ssh -F '${tmp}/config' -G fixture-alias" > /dev/null 2>&1)
+    (cd "${tmp}/git" && PATH="${tmp}/bin:$(dirname "${real_ssh}"):/usr/bin:/bin" bash <<< "ssh -F '${tmp}/config' -G fixture-alias" > /dev/null 2>&1)
     case "$(cat "${tmp}/real-context" 2> /dev/null)" in
         "ssh to fixture-user@fixture-alias"|"ssh to fixture-user@box.example.test")
             ok "the real ssh -G gives the destination: $(cat "${tmp}/real-context")" ;;
