@@ -37,6 +37,7 @@ dotfiles/
 │   └── hooks/executable_dcg-pre-shell.sh → ~/.cursor/hooks/dcg-pre-shell.sh
 ├── private_dot_ssh/              → ~/.ssh/ (mode 700)
 │   ├── private_config            → ~/.ssh/config (mode 600)
+│   ├── private_proxmox-fido.conf → ~/.ssh/proxmox-fido.conf (opt-in SSH settings)
 │   ├── modify_private_authorized_keys → ~/.ssh/authorized_keys (mode 600, keys added, none removed)
 │   ├── symlink_hosts.tmpl        → ~/.ssh/hosts symlink to dotfiles-private
 │   └── symlink_vendor.tmpl       → ~/.ssh/vendor symlink to dotfiles-private
@@ -106,6 +107,11 @@ On Windows the harness templates merge through chezmoi templates instead of jq (
 ## Private host blocks
 
 Sensitive SSH host configuration lives in a separate `dotfiles-private` repo at `~/Developer/N4M3Z/dotfiles-private/ssh/{hosts,vendor}`. The two `symlink_*.tmpl` files under `private_dot_ssh/` create `~/.ssh/hosts` and `~/.ssh/vendor` symlinks pointing into that repo. OpenSSH's `Include` directive silently skips broken symlinks, so a Mac without `dotfiles-private` cloned loses only the private hosts. Everything else still works.
+
+For [Proxmox access with two YubiKeys](docs/proxmox-access.md), include `proxmox-fido.conf` inside the private `Match` block.
+Each new connection requires a hardware key. The server enforces the touch.
+The [guide](docs/proxmox-access.md) also covers the Debian administrator, sudo, WebAuthn and recovery.
+Only the SSH client file goes into the home folder.
 
 ## Authorized keys
 
