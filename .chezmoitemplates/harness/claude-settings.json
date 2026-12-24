@@ -518,6 +518,12 @@
   "verbose": true,
   "preferredNotifChannel": "auto",
   "autoCompactEnabled": true,
+  {{- /*
+  Compact near 400K tokens, not near 1M: 400K is the window Anthropic tunes for
+  the models with 1M context, and Claude Code before 2.1.334 does not use it by
+  default (https://code.claude.com/docs/en/model-config).
+  */}}
+  "autoCompactWindow": 400000,
   "switchModelsOnFlag": false,
   "teammateMode": "in-process",
   "inputNeededNotifEnabled": true,
