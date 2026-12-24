@@ -709,6 +709,13 @@ prefix_rule(
     decision="forbidden",
     justification="Merges are the owner's action.",
 )
+# dcg's rtkwrap pack covers the other forbidden commands. It leaves this one out,
+# because Claude and Cursor may merge and dcg guards them too.
+prefix_rule(
+    pattern=["rtk", ["proxy", "bypass", "run", "err", "test", "summary", "env"], "gh", "pr", "merge"],
+    decision="forbidden",
+    justification="Merges are the owner's action.",
+)
 prefix_rule(
     pattern=["rtk", "gh", "issue", "view"],
     decision="allow",
@@ -1335,16 +1342,6 @@ prefix_rule(
     pattern=["security"],
     decision="forbidden",
     justification="The macOS security CLI reads the keychain.",
-)
-prefix_rule(
-    pattern=["ssh"],
-    decision="forbidden",
-    justification="Outbound shells leave the audited execution path.",
-)
-prefix_rule(
-    pattern=["scp"],
-    decision="forbidden",
-    justification="Outbound file transfer leaves the audited execution path.",
 )
 prefix_rule(
     pattern=["dd"],

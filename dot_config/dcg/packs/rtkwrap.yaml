@@ -1,0 +1,52 @@
+# Generated from the forbidden rules in ~/.codex/rules/default.rules. Do not edit
+# by hand: change the Codex rule, then run .github/scripts/generate_rtkwrap_pack.py.
+# Codex matches a rule against the first words of a command, so `ssh host` is
+# forbidden while `rtk ssh host` and `rtk bypass "ssh host"` match nothing.
+# This stops careless use, not a determined one. It does not see a command behind
+# xargs, a variable, a script file, `rtk lint`, a pipe without spaces inside a
+# command string, or a flag that takes a value it does not know. Validate: dcg pack validate ~/.config/dcg/packs/rtkwrap.yaml
+schema_version: 1
+id: user.rtkwrap
+name: Wrapped Command Guard
+version: 1.0.0
+
+description: |
+  Blocks a command that the Codex rules forbid when it is wrapped in rtk.
+  It covers plain rtk, its launchers, flags, nested rtk, a full path, common
+  wrappers such as env and timeout, and a quoted command string.
+
+keywords:
+  - rtk
+
+destructive_patterns:
+  - name: rtk-wrapped-forbidden
+    pattern: '(?:^\s*[({]?|(?:&&|\|\||[;`\n]|\$\(|\s[|&({]|[|&({](?=\s)))\s*(?:\w+=(?:\"[^\"]*\"|''[^'']*''|[^\s;&|\"''])*\s+|(?:if|elif|while|until|then|do|else|!)\s+|(?:/(?:[^\s\"'';&|()]*/)?)?(?:env|command(?!\s+(?:-p\s+)?-\w*[vV])|exec|time|nohup)\s+|(?:/(?:[^\s\"'';&|()]*/)?)?timeout\s+(?:-[ks]\s+\S+\s+|-\S+\s+)*[\d.]+[smhd]?\s+|(?:/(?:[^\s\"'';&|()]*/)?)?(?:ba|z|da)?sh\s+(?=-)|(?<=sh )-\w+\s+[\"'']?)*(?:[^\s\"'';&|()]*/)?rtk\s+(?:--shell(?:=|\s+)\S+\s+|-u\s+\S+\s+|-\w*o\s+pipefail\s+|(?:-c|--command)(?:=|\s*)|(?!-u\s|-c|--command|--shell)-[^\s;&|\"''=]*(?:=(?:\"[^\"]*\"|''[^'']*''|[^\s;&|\"''])*)?\s+)*(?:(?:proxy|bypass|run|err|test(?!\s+!?\s*-)|summary|env)\s+)?(?:(?:[\"'']\s*)?(?:\w+=(?:\"[^\"]*\"|''[^'']*''|[^\s;&|\"''])*\s+|(?:if|elif|while|until|then|do|else|!)\s+|(?:/(?:[^\s\"'';&|()]*/)?)?(?:env|command(?!\s+(?:-p\s+)?-\w*[vV])|exec|time|nohup)\s+|(?:/(?:[^\s\"'';&|()]*/)?)?timeout\s+(?:-[ks]\s+\S+\s+|-\S+\s+)*[\d.]+[smhd]?\s+|(?:/(?:[^\s\"'';&|()]*/)?)?(?:ba|z|da)?sh\s+(?=-)|--shell(?:=|\s+)\S+\s+|-u\s+\S+\s+|-\w*o\s+pipefail\s+|(?:-c|--command)(?:=|\s*)|(?!-u\s|-c|--command|--shell)-[^\s;&|\"''=]*(?:=(?:\"[^\"]*\"|''[^'']*''|[^\s;&|\"''])*)?\s+|(?:[^\s\"'';&|()]*/)?rtk\s+(?:--shell(?:=|\s+)\S+\s+|-u\s+\S+\s+|-\w*o\s+pipefail\s+|(?:-c|--command)(?:=|\s*)|(?!-u\s|-c|--command|--shell)-[^\s;&|\"''=]*(?:=(?:\"[^\"]*\"|''[^'']*''|[^\s;&|\"''])*)?\s+)*(?:(?:proxy|bypass|run|err|test(?!\s+!?\s*-)|summary|env)\s+)?))*(?:[\"'']\s*)?(?:/(?:[^\s\"'';&|()]*/)?)?(?:cargo\s+publish|dd|diskutil\s+eraseDisk|diskutil\s+eraseVolume|docker\s+login|gh\s+alias\s+import|gh\s+alias\s+set|gh\s+auth\s+login|gh\s+auth\s+logout|gh\s+auth\s+refresh|gh\s+auth\s+setup-git|gh\s+auth\s+switch|gh\s+auth\s+token|gh\s+extension\s+exec|gh\s+extension\s+install|gh\s+extension\s+upgrade|gh\s+gist\s+delete|gh\s+gpg-key\s+add|gh\s+gpg-key\s+delete|gh\s+issue\s+delete|gh\s+project\s+delete|gh\s+release\s+delete|gh\s+release\s+delete-asset|gh\s+repo\s+delete|gh\s+repo\s+deploy-key\s+add|gh\s+repo\s+deploy-key\s+delete|gh\s+secret\s+delete|gh\s+secret\s+set|gh\s+ssh-key\s+add|gh\s+ssh-key\s+delete|git\s+push\s+--force|git\s+push\s+--force-with-lease|git\s+push\s+-f|glab\s+auth\s+login|glab\s+mr\s+delete|glab\s+mr\s+merge|glab\s+repo\s+delete|launchctl|npm\s+login|npm\s+publish|rm\s+-rf|security|sudo)(?=[\s\"'';&|)]|$)'
+    severity: high
+    description: rtk wraps a command that the owner forbids for agents.
+    explanation: |
+      The Codex rules forbid this command. Putting rtk in front of it does not
+      change that. Do not look for another way to run it. Tell the owner what
+      you need and give them the plain command.
+
+  - name: rtk-wrapped-forbidden-in-string
+    pattern: '(?:^\s*[({]?|(?:&&|\|\||[;`\n]|\$\(|\s[|&({]|[|&({](?=\s)))\s*(?:\w+=(?:\"[^\"]*\"|''[^'']*''|[^\s;&|\"''])*\s+|(?:if|elif|while|until|then|do|else|!)\s+|(?:/(?:[^\s\"'';&|()]*/)?)?(?:env|command(?!\s+(?:-p\s+)?-\w*[vV])|exec|time|nohup)\s+|(?:/(?:[^\s\"'';&|()]*/)?)?timeout\s+(?:-[ks]\s+\S+\s+|-\S+\s+)*[\d.]+[smhd]?\s+|(?:/(?:[^\s\"'';&|()]*/)?)?(?:ba|z|da)?sh\s+(?=-)|(?<=sh )-\w+\s+[\"'']?)*(?:[^\s\"'';&|()]*/)?rtk\s+(?:--shell(?:=|\s+)\S+\s+|-u\s+\S+\s+|-\w*o\s+pipefail\s+|(?:-c|--command)(?:=|\s*)|(?!-u\s|-c|--command|--shell)-[^\s;&|\"''=]*(?:=(?:\"[^\"]*\"|''[^'']*''|[^\s;&|\"''])*)?\s+)*(?:(?:proxy|bypass|run|err|test(?!\s+!?\s*-)|summary|env)\s+)?(?:(?:[\"'']\s*)?(?:\w+=(?:\"[^\"]*\"|''[^'']*''|[^\s;&|\"''])*\s+|(?:if|elif|while|until|then|do|else|!)\s+|(?:/(?:[^\s\"'';&|()]*/)?)?(?:env|command(?!\s+(?:-p\s+)?-\w*[vV])|exec|time|nohup)\s+|(?:/(?:[^\s\"'';&|()]*/)?)?timeout\s+(?:-[ks]\s+\S+\s+|-\S+\s+)*[\d.]+[smhd]?\s+|(?:/(?:[^\s\"'';&|()]*/)?)?(?:ba|z|da)?sh\s+(?=-)|--shell(?:=|\s+)\S+\s+|-u\s+\S+\s+|-\w*o\s+pipefail\s+|(?:-c|--command)(?:=|\s*)|(?!-u\s|-c|--command|--shell)-[^\s;&|\"''=]*(?:=(?:\"[^\"]*\"|''[^'']*''|[^\s;&|\"''])*)?\s+|(?:[^\s\"'';&|()]*/)?rtk\s+(?:--shell(?:=|\s+)\S+\s+|-u\s+\S+\s+|-\w*o\s+pipefail\s+|(?:-c|--command)(?:=|\s*)|(?!-u\s|-c|--command|--shell)-[^\s;&|\"''=]*(?:=(?:\"[^\"]*\"|''[^'']*''|[^\s;&|\"''])*)?\s+)*(?:(?:proxy|bypass|run|err|test(?!\s+!?\s*-)|summary|env)\s+)?))*(?:[\"'']\s*)?(?:\"(?:\\.|[^\"\\])*?|''[^'']*?)(?:&&|\|\||[;`\n]|\$\(|\s[|&({]|[|&({](?=\s))\s*(?:(?:[\"'']\s*)?(?:\w+=(?:\"[^\"]*\"|''[^'']*''|[^\s;&|\"''])*\s+|(?:if|elif|while|until|then|do|else|!)\s+|(?:/(?:[^\s\"'';&|()]*/)?)?(?:env|command(?!\s+(?:-p\s+)?-\w*[vV])|exec|time|nohup)\s+|(?:/(?:[^\s\"'';&|()]*/)?)?timeout\s+(?:-[ks]\s+\S+\s+|-\S+\s+)*[\d.]+[smhd]?\s+|(?:/(?:[^\s\"'';&|()]*/)?)?(?:ba|z|da)?sh\s+(?=-)|--shell(?:=|\s+)\S+\s+|-u\s+\S+\s+|-\w*o\s+pipefail\s+|(?:-c|--command)(?:=|\s*)|(?!-u\s|-c|--command|--shell)-[^\s;&|\"''=]*(?:=(?:\"[^\"]*\"|''[^'']*''|[^\s;&|\"''])*)?\s+|(?:[^\s\"'';&|()]*/)?rtk\s+(?:--shell(?:=|\s+)\S+\s+|-u\s+\S+\s+|-\w*o\s+pipefail\s+|(?:-c|--command)(?:=|\s*)|(?!-u\s|-c|--command|--shell)-[^\s;&|\"''=]*(?:=(?:\"[^\"]*\"|''[^'']*''|[^\s;&|\"''])*)?\s+)*(?:(?:proxy|bypass|run|err|test(?!\s+!?\s*-)|summary|env)\s+)?))*(?:[\"'']\s*)?(?:/(?:[^\s\"'';&|()]*/)?)?(?:(?:dd|launchctl|security|sudo)(?=\s)|(?:cargo\s+publish|diskutil\s+eraseDisk|diskutil\s+eraseVolume|docker\s+login|gh\s+alias\s+import|gh\s+alias\s+set|gh\s+auth\s+login|gh\s+auth\s+logout|gh\s+auth\s+refresh|gh\s+auth\s+setup-git|gh\s+auth\s+switch|gh\s+auth\s+token|gh\s+extension\s+exec|gh\s+extension\s+install|gh\s+extension\s+upgrade|gh\s+gist\s+delete|gh\s+gpg-key\s+add|gh\s+gpg-key\s+delete|gh\s+issue\s+delete|gh\s+project\s+delete|gh\s+release\s+delete|gh\s+release\s+delete-asset|gh\s+repo\s+delete|gh\s+repo\s+deploy-key\s+add|gh\s+repo\s+deploy-key\s+delete|gh\s+secret\s+delete|gh\s+secret\s+set|gh\s+ssh-key\s+add|gh\s+ssh-key\s+delete|git\s+push\s+--force|git\s+push\s+--force-with-lease|git\s+push\s+-f|glab\s+auth\s+login|glab\s+mr\s+delete|glab\s+mr\s+merge|glab\s+repo\s+delete|npm\s+login|npm\s+publish|rm\s+-rf)(?=[\s\"'';&|)]|$))'
+    severity: high
+    description: A command string passed to rtk contains a command that the owner forbids for agents.
+    explanation: |
+      The Codex rules forbid this command. Putting rtk in front of it does not
+      change that. Do not look for another way to run it. Tell the owner what
+      you need and give them the plain command.
+
+  - name: rtk-wrapped-merge
+    pattern: '(?:^\s*[({]?|(?:&&|\|\||[;`\n]|\$\(|\s[|&({]|[|&({](?=\s)))\s*(?:\w+=(?:\"[^\"]*\"|''[^'']*''|[^\s;&|\"''])*\s+|(?:if|elif|while|until|then|do|else|!)\s+|(?:/(?:[^\s\"'';&|()]*/)?)?(?:env|command(?!\s+(?:-p\s+)?-\w*[vV])|exec|time|nohup)\s+|(?:/(?:[^\s\"'';&|()]*/)?)?timeout\s+(?:-[ks]\s+\S+\s+|-\S+\s+)*[\d.]+[smhd]?\s+|(?:/(?:[^\s\"'';&|()]*/)?)?(?:ba|z|da)?sh\s+(?=-)|(?<=sh )-\w+\s+[\"'']?)*(?!(?:[^\s\"'';&|()]*/)?rtk\s+(?:(?:proxy|bypass|run|err|test|summary|env)\s+)?(?:gh\s+pr\s+merge))(?:[^\s\"'';&|()]*/)?rtk\s+(?:--shell(?:=|\s+)\S+\s+|-u\s+\S+\s+|-\w*o\s+pipefail\s+|(?:-c|--command)(?:=|\s*)|(?!-u\s|-c|--command|--shell)-[^\s;&|\"''=]*(?:=(?:\"[^\"]*\"|''[^'']*''|[^\s;&|\"''])*)?\s+)*(?:(?:proxy|bypass|run|err|test(?!\s+!?\s*-)|summary|env)\s+)?(?:(?:[\"'']\s*)?(?:\w+=(?:\"[^\"]*\"|''[^'']*''|[^\s;&|\"''])*\s+|(?:if|elif|while|until|then|do|else|!)\s+|(?:/(?:[^\s\"'';&|()]*/)?)?(?:env|command(?!\s+(?:-p\s+)?-\w*[vV])|exec|time|nohup)\s+|(?:/(?:[^\s\"'';&|()]*/)?)?timeout\s+(?:-[ks]\s+\S+\s+|-\S+\s+)*[\d.]+[smhd]?\s+|(?:/(?:[^\s\"'';&|()]*/)?)?(?:ba|z|da)?sh\s+(?=-)|--shell(?:=|\s+)\S+\s+|-u\s+\S+\s+|-\w*o\s+pipefail\s+|(?:-c|--command)(?:=|\s*)|(?!-u\s|-c|--command|--shell)-[^\s;&|\"''=]*(?:=(?:\"[^\"]*\"|''[^'']*''|[^\s;&|\"''])*)?\s+|(?:[^\s\"'';&|()]*/)?rtk\s+(?:--shell(?:=|\s+)\S+\s+|-u\s+\S+\s+|-\w*o\s+pipefail\s+|(?:-c|--command)(?:=|\s*)|(?!-u\s|-c|--command|--shell)-[^\s;&|\"''=]*(?:=(?:\"[^\"]*\"|''[^'']*''|[^\s;&|\"''])*)?\s+)*(?:(?:proxy|bypass|run|err|test(?!\s+!?\s*-)|summary|env)\s+)?))*(?:[\"'']\s*)?(?:(?:\"(?:\\.|[^\"\\])*?|''[^'']*?)(?:&&|\|\||[;`\n]|\$\(|\s[|&({]|[|&({](?=\s))\s*(?:(?:[\"'']\s*)?(?:\w+=(?:\"[^\"]*\"|''[^'']*''|[^\s;&|\"''])*\s+|(?:if|elif|while|until|then|do|else|!)\s+|(?:/(?:[^\s\"'';&|()]*/)?)?(?:env|command(?!\s+(?:-p\s+)?-\w*[vV])|exec|time|nohup)\s+|(?:/(?:[^\s\"'';&|()]*/)?)?timeout\s+(?:-[ks]\s+\S+\s+|-\S+\s+)*[\d.]+[smhd]?\s+|(?:/(?:[^\s\"'';&|()]*/)?)?(?:ba|z|da)?sh\s+(?=-)|--shell(?:=|\s+)\S+\s+|-u\s+\S+\s+|-\w*o\s+pipefail\s+|(?:-c|--command)(?:=|\s*)|(?!-u\s|-c|--command|--shell)-[^\s;&|\"''=]*(?:=(?:\"[^\"]*\"|''[^'']*''|[^\s;&|\"''])*)?\s+|(?:[^\s\"'';&|()]*/)?rtk\s+(?:--shell(?:=|\s+)\S+\s+|-u\s+\S+\s+|-\w*o\s+pipefail\s+|(?:-c|--command)(?:=|\s*)|(?!-u\s|-c|--command|--shell)-[^\s;&|\"''=]*(?:=(?:\"[^\"]*\"|''[^'']*''|[^\s;&|\"''])*)?\s+)*(?:(?:proxy|bypass|run|err|test(?!\s+!?\s*-)|summary|env)\s+)?))*(?:[\"'']\s*)?)?(?:/(?:[^\s\"'';&|()]*/)?)?(?:gh\s+pr\s+merge)(?=[\s\"'';&|)]|$)'
+    severity: high
+    description: Run gh pr merge without extra rtk flags or quotes, so that this harness's own rule decides.
+    explanation: |
+      Some harnesses may merge and Codex may not. Flags, quotes, and nested rtk
+      hide the merge from that rule. Use the plain command. If it is refused,
+      leave the merge to the owner.
+
+safe_patterns:
+  - name: rtk-text-argument
+    pattern: '^\s*(?:[^\s\"'';&|()]*/)?rtk\s+(?:(?:proxy|bypass|run|err|test|summary|env)\s+)?(?:git\s+(?:commit|tag|log|grep|notes)|jj\s+(?:commit|describe|desc)|rg|grep|echo|printf)(?:[ \t]+(?:\"(?:[^\"`$]|\$(?!\())*\"|''[^'']*''|[^\s\"''`;&|()$<>]+))*\s*$'
+    description: A search or a commit message may mention a wrapped command.
