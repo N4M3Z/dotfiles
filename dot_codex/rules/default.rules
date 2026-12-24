@@ -1252,20 +1252,29 @@ _jj_switches = [
     "--debug", "--ignore-working-copy", "--no-integrate-operation", "--no-pager", "--quiet",
     "--color=always", "--color=auto", "--color=debug", "--color=never",
 ]
-_jj_review_options = [
-    "-R", "--repository", "--at-op", "--at-operation", "--color", "--config",
-    "--config-file", "--config-toml", "--ignore-immutable", "--",
+_jj_config_options = ["--config", "--config-file", "--config-toml"]
+_jj_review_options = _jj_config_options + [
+    "-R", "--repository", "--at-op", "--at-operation", "--color", "--ignore-immutable", "--",
+]
+_jj_query_switches = _jj_switches + [
+    "-G", "--no-graph", "-p", "--patch", "-s", "--summary", "--stat", "--types",
+    "--name-only", "--git", "--color-words", "--reversed", "--count", "--no-patch",
+    "-w", "--ignore-all-space", "-b", "--ignore-space-change", "-d", "--op-diff", "--no-op-diff",
+    "-a", "--all-remotes", "-t", "--tracked", "-c", "--conflicted", "-n", "--line-number",
+    "--binary-as-text", "--skip-binary", "--include-defaults", "--include-overridden",
+    "--user", "--repo", "--workspace",
 ]
 
-def _review_jj(group, actions):
+def _review_jj(group, actions, queries):
     for command in [["jj"], ["rtk", "jj"]]:
         for flags in [[], [_jj_switches], [_jj_switches, _jj_switches]]:
             prefix = command + flags + group
-            prefix_rule(
-                pattern=prefix + [actions],
-                decision="prompt",
-                justification="Review Jujutsu changes to history, files, settings or remotes and commands that run other programs.",
-            )
+            if actions:
+                prefix_rule(
+                    pattern=prefix + [actions],
+                    decision="prompt",
+                    justification="Review Jujutsu changes to history, files, settings or remotes and commands that run other programs.",
+                )
             if group or flags == [_jj_switches, _jj_switches]:
                 options = _jj_review_options + _jj_switches
             else:
@@ -1275,6 +1284,13 @@ def _review_jj(group, actions):
                 decision="prompt",
                 justification="Review Jujutsu options that change protections or obscure the operation.",
             )
+            # Literal prefixes cannot skip arbitrary arguments. https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/execpolicy/README.md
+            for switches in [[], [_jj_query_switches], [_jj_query_switches, _jj_query_switches]]:
+                prefix_rule(
+                    pattern=prefix + [queries] + switches + [_jj_config_options + ["--tool"]],
+                    decision="prompt",
+                    justification="Jujutsu configuration overrides and external diff tools can run other programs.",
+                )
 
 _review_jj([], [
     "abandon", "absorb", "arrange", "bisect", "ci", "commit", "converge", "debug",
@@ -1282,18 +1298,27 @@ _review_jj([], [
     "new", "next", "parallelize", "prev", "push", "rebase", "redo", "resolve",
     "restore", "revert", "run", "sign", "simplify-parents", "split", "squash",
     "tug", "undo", "unsign",
+], [
+    "diff", "evolog", "evolution-log", "help", "interdiff", "log", "obslog",
+    "root", "show", "st", "status", "version",
 ])
-_review_jj([["b", "bookmark"]], ["advance", "create", "delete", "forget", "move", "rename", "set", "track", "untrack"])
-_review_jj(["config"], ["edit", "gc", "set", "unset"])
-_review_jj(["file"], ["chmod", "delete", "edit", "track", "untrack"])
-_review_jj(["git"], ["clone", "export", "fetch", "import", "init", "push"])
-_review_jj(["git", "colocation"], ["disable", "enable"])
-_review_jj(["git", "remote"], ["add", "remove", "rename", "set-url"])
-_review_jj([["op", "operation"]], ["abandon", "integrate", "restore", "revert", "undo"])
-_review_jj(["sparse"], ["edit", "reset", "set"])
-_review_jj(["tag"], ["delete", "set", "track", "untrack"])
-_review_jj(["util"], ["exec", "gc", "install-man-pages", "snapshot"])
-_review_jj(["workspace"], ["add", "forget", "remove", "rename", "update-stale"])
+_review_jj([["b", "bookmark"]], [
+    "a", "advance", "c", "create", "d", "delete", "f", "forget", "m", "move",
+    "r", "rename", "s", "set", "t", "track", "untrack",
+], ["l", "list"])
+_review_jj(["config"], ["e", "edit", "gc", "s", "set", "u", "unset"], ["g", "get", "l", "list", "p", "path"])
+_review_jj(["file"], ["chmod", "delete", "edit", "track", "untrack"], ["annotate", "list", "search", "show"])
+_review_jj(["git"], ["clone", "export", "fetch", "import", "init", "push"], ["root"])
+_review_jj(["git", "colocation"], ["disable", "enable"], ["status"])
+_review_jj(["git", "remote"], ["add", "remove", "rename", "set-url"], ["list"])
+_review_jj([["op", "operation"]], ["abandon", "integrate", "restore", "revert", "undo"], ["diff", "log", "show"])
+_review_jj(["sparse"], ["edit", "reset", "set"], ["list"])
+_review_jj(["tag"], ["d", "delete", "s", "set", "track", "untrack"], ["l", "list"])
+_review_jj(["util"], ["exec", "gc", "install-man-pages", "snapshot"], [
+    "completion", "config-schema", "diff", "markdown-help",
+])
+_review_jj(["util", "backend"], [], ["name"])
+_review_jj(["workspace"], ["add", "forget", "remove", "rename", "update-stale"], ["list", "root"])
 
 prefix_rule(
     pattern=["trash"],
