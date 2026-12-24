@@ -4,6 +4,8 @@
   dot_cursor/modify_cli-config.json.tmpl does with jq elsewhere.
 */ -}}
 {{- $policy := includeTemplate "harness/windows/paths" (dict "text" (includeTemplate "harness/cursor-cli-policy" .) "data" .) | fromJson -}}
+{{- /* Windows omits sandbox.json. Never carry the shell exemptions across. */ -}}
+{{- $_ := set $policy.permissions "allow" (list) -}}
 {{- /* Read denies for every folder in the home folder also name devRoot, in Cursor's absolute form. */ -}}
 {{- with dig "permissions" "deny" nil $policy -}}
 {{-   $_ := set $policy.permissions "deny" (includeTemplate "harness/windows/home-wide" (dict "rules" . "home" $.chezmoi.homeDir "root" (includeTemplate "dev-root" $)) | fromJson) -}}

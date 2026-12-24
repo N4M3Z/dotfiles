@@ -1,6 +1,9 @@
 {
   "harness": {
     "gemini": {
+      "general": { "defaultApprovalMode": "default" },
+      "security": { "disableYoloMode": true },
+      "tools": { "allowed": [] },
       "telemetry": {
         "enabled": true,
         "target": "local",

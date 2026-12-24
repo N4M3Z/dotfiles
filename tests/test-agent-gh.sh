@@ -109,13 +109,12 @@ check "claude runs gh, rtk gh and rtk proxy gh outside the sandbox, and the sand
     '((["gh *", "rtk gh *", "rtk proxy gh *"] - .sandbox.excludedCommands) == [])
      and ((["github.com", "*.github.com"] - .sandbox.network.allowedDomains) == [])'
 
-check "claude runs gh api reads without a prompt, asks for its write forms, and gives rtk proxy gh every rtk gh rule" claude.json \
+check "claude asks before every sandbox exception and keeps the gh write restrictions" claude.json \
     '.permissions as $p
-     | ((["Bash(gh api *)", "Bash(rtk gh api *)", "Bash(rtk proxy gh api *)"] - $p.allow) == [])
+     | (([.sandbox.excludedCommands[] | "Bash(\(.))"] - $p.ask) == [])
      and ((["Bash(gh api -f*)", "Bash(gh api * -f*)", "Bash(gh api --method*)", "Bash(gh api * -X*)",
             "Bash(rtk proxy gh api --input*)", "Bash(rtk proxy gh api * --input*)"] - $p.ask) == [])
      and ((["Bash(gh api *-XDELETE*)", "Bash(gh api *--method=DELETE*)", "Bash(rtk proxy gh api *-XDELETE*)"] - $p.deny) == [])
-     and ($p.ask | index("Bash(gh api *)") | not)
      and ([$p.deny[], $p.ask[] | select(startswith("Bash(rtk gh "))] | length)
          == ([$p.deny[], $p.ask[] | select(startswith("Bash(rtk proxy gh "))] | length)'
 
