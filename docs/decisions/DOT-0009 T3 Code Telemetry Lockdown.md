@@ -1,6 +1,6 @@
 ---
 title: T3 Code Telemetry Lockdown
-description: 'The prepared policy disables T3 telemetry, T3 Connect, T3 agent feedback, and other T3 paths that can carry content. Harness feedback needs separate controls.'
+description: 'The policy locks T3 telemetry and T3 Connect off and leaves every other T3 setting to the user. Harness feedback needs separate controls.'
 type: adr
 category: architecture
 tags:
@@ -10,7 +10,7 @@ tags:
 - chezmoi
 status: accepted
 created: 2026-11-25
-updated: 2026-11-26
+updated: 2026-12-25
 author: '@N4M3Z'
 project: dotfiles
 related:
@@ -53,7 +53,8 @@ the Macs.
 ## Decision Drivers
 
 - One switch that covers every machine and that a process environment cannot undo.
-- Close each channel that can carry conversation text, as well as the metrics.
+- Close each channel that can carry conversation text, as well as the metrics. Since 2026-12-25
+  the policy closes only telemetry and T3 Connect, until the setup is stable.
 - The strongest telemetry ban has priority over vendor features that need telemetry.
 - Keep the owner's own OpenTelemetry export.
 - A new machine gets the same state from the repository.
@@ -71,24 +72,25 @@ the Macs.
 Prepare option 2, with the shell variables as a second layer. The network block lists stay a
 source proposal until the owner resolves the conflict below.
 
-- `.chezmoidata/t3code.json` holds the policy. Its limits turn off telemetry, T3 Connect, webhook
-  tasks and browser cookie import. Its locked settings keep agent feedback, guest sharing and
-  provider update checks off, and keep the `openai`, `xai` and `openrouter` speech keys empty.
-  Each setting names one value by its path, such as `agentFeedback.mode`, and never a whole
-  object. T3 Code compares each value in the policy, locked or not, with what its own settings
-  give back, so a build that adds a field to an object refuses a value that is that object.
-  `agentFeedback` holds only `mode`. T3 Code 0.1.15-nightly.20261207.5864
-  added the `elevenlabs` speech key, refused the object form of `cloudSpeechCredentials`, and
-  did not start. The 0.1.14 builds 5492, 5611 and 5690 and that 0.1.15 build accept the path form.
+- `.chezmoidata/t3code.json` holds the policy. Its only locks are telemetry and T3 Connect, which
+  its limits turn off. Its settings are defaults that each user can change: permission mode
+  `auto`, provider update checks on, and guest sharing on. On 2026-12-25 the owner removed the
+  other locks, because they were too strict while the setup still changes. The owner can add
+  locks again when the setup is stable.
+  Each setting names one value by its path, such as `defaultRuntimeMode`, and never a whole
+  object. T3 Code 0.1.15-nightly.20261207.5864 refused an object value after the build added a
+  field to that object, and did not start. Build 0.1.18-nightly.20261224.6733 accepts such a
+  value. The policy keeps path values, because a machine can still keep an older build.
   `limits.connect: false` disables T3 Connect without disabling direct remote access: a review
   on Cortex on 2026-11-26 found that it turns off the cloud relay only, and that direct environment
   links survive because the policy sets no `clients` limit.
-  T3 Code 0.1.13-nightly.20261125.5258 accepts the file with `t3 policy check`. The key names come
+  T3 Code 0.1.18-nightly.20261224.6733 accepts the file with `t3 policy check`. The key names come
   from the [managed policy schema][T3SCHEMA] and from `t3 policy settings`.
 - The policy sets no `previewTunnel` limit. T3 Code 0.1.11-nightly.20261118.4903, which Cortex
   still keeps for its background service, refused that key, and a refused policy stops the
   server. Without T3 Connect, the preview tunnel stays between the owner's machines.
-- The policy disables T3 agent feedback only. It does not control the feedback, survey or error
+- The telemetry limit also stops the delivery of T3 agent feedback, because T3 Code sends a
+  report only while telemetry is on. The policy does not control the feedback, survey or error
   channels of Claude Code, Codex or another harness.
 - `run_after_t3code-policy.sh.tmpl` installs the policy at
   `/Library/Application Support/T3Code/policy.json` on macOS and `/etc/t3code/policy.json` on
@@ -174,7 +176,8 @@ This decision is not complete until each of these items has evidence.
 ### Deployment Status
 
 - This record describes source files. No host changed in this work.
-- The installed Nexus policy lacks `connect: false` and the limits and locks added on 2026-11-26.
+- On 2026-12-25 the Nexus server still ran the policy with the earlier locks. The smaller policy
+  needs an apply and a restart of T3 Code on each machine.
 - A policy file on disk does not prove what a running server loaded. After an install, restart
   T3 Code and run `t3 policy show`.
 - The Little Snitch rule group is not published, approved, or subscribed.
@@ -197,23 +200,20 @@ This decision is not complete until each of these items has evidence.
 - `DO_NOT_TRACK=1` also turns off Claude Code telemetry and feature-flag fetching, with the
   [same effect as `DISABLE_TELEMETRY`][CCENV]. Remote Control can become unavailable. This record
   does not verify that the owner's OpenTelemetry export still works with this switch.
-- Provider update checks are off, so T3 Code does not report a new provider version.
+- Provider update checks are on by default, so T3 Code reports a new provider version. It does
+  not install one by itself, because `autoUpdateProviders` is off by default.
 - Devices paired through T3 Connect lose their session at the restart, and "Publish agent
   activity" stops, because it goes through the relay. Pair each device by a direct link first.
 - The policy does not cover these paths, which can carry prompt or file text: the provider child
   processes, T3's title and commit text generation (`textGenerationModelSelection`, which
   defaults to Codex), the agent browser (`enableAgentBrowserAccess`, on by default), and the
   mobile and hosted apps, which have no policy.
-- T3 Code accepts the lock on empty cloud speech keys. No test shows that a key stored before
-  the lock stops working.
-- The policy does not lock the `elevenlabs` speech key. The 0.1.14 builds refuse a path that
-  they do not know, so the lock waits until no machine keeps a 0.1.14 build. Until then a user,
-  or an agent that may write settings, can store an ElevenLabs key on a 0.1.15 build.
-- A path lock does not cover a value that a later build adds to `agentFeedback` or
-  `cloudSpeechCredentials`. That value starts without a lock, and T3 Code gives no warning.
-  `tests/test-t3code-privacy.sh` fails on a machine whose installed build lists such a value.
-- No run shows that a locked path stops a change in the app. T3 Code's source treats a locked
-  path, each path below it and each path above it as locked.
+- Each user can store cloud speech keys, import browser cookies and add webhook tasks. These
+  paths can carry content off the machine, and only the settings of T3 Code control them.
+- Guest links do not open while T3 Connect is off, because guests arrive through T3 Connect. The
+  default for guest sharing takes effect only if the policy allows T3 Connect again.
+- A value that a user saved wins over a default in the policy. A default fills a missing value
+  only.
 - T3 Code updates itself, and no check runs between a download and the restart. A later build
   can still refuse the installed policy for another reason, and then it does not start.
 - A machine without the `t3` command gets no policy, and `chezmoi apply` reports an error there.
