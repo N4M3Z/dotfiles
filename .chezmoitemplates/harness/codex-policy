@@ -28,7 +28,8 @@
 {{- $available := "" -}}
 {{- if $binary -}}
 {{-   if eq .chezmoi.os "windows" -}}
-{{-     $available = output "pwsh" "-NoProfile" "-NonInteractive" "-Command" `
+{{-     with $pwsh := lookPath "pwsh" -}}
+{{-       $available = output $pwsh "-NoProfile" "-NonInteractive" "-Command" `
   $ErrorActionPreference = 'Stop'
   $env:CODEX_HOME = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString())
   [void][IO.Directory]::CreateDirectory($env:CODEX_HOME)
@@ -41,6 +42,7 @@
     [IO.Directory]::Delete($env:CODEX_HOME, $true)
   }
   exit 0` -}}
+{{-     end -}}
 {{-   else -}}
 {{-     $available = output "/bin/sh" "-c" `
   scratch=$(mktemp -d) || exit 1

@@ -39,8 +39,9 @@ dangerously_allow_non_loopback_proxy = true
 dangerously_allow_all_unix_sockets = true
 CONFIG
 
+chezmoi_bin=$(command -v chezmoi)
 render() {
-    chezmoi --config "$scratch/fixture.toml" --source "$source_dir" execute-template "$@"
+    "$chezmoi_bin" --config "$scratch/fixture.toml" --source "$source_dir" execute-template "$@"
 }
 
 merge_policy() {
@@ -50,10 +51,28 @@ merge_policy() {
             bash "$scratch/merge.sh" < "$2"
             ;;
         windows)
-            render --with-stdin '{{ includeTemplate "harness/windows/codex-config" . }}' < "$2"
+            PATH="$scratch" render --with-stdin \
+                '{{ $_ := set .chezmoi "os" "windows" -}}
+                 {{ includeTemplate "harness/windows/codex-config" . }}' < "$2"
             ;;
     esac
 }
+
+# Codex is installed, but PowerShell 7 is absent. Remove stale proxy grants.
+merge_policy windows "$scratch/stale.toml" |
+    yq -p=toml -o=json '.' |
+    jq -e '(.features | has("network_proxy") | not)
+        and (.permissions[.default_permissions].network |
+            .enabled == false and .allow_local_binding == false)' > /dev/null
+
+# Exercise the Windows probe with a substitute for PowerShell.
+cat > "$scratch/pwsh" <<'MOCK'
+#!/bin/sh
+[ "$1 $2 $3" = "-NoProfile -NonInteractive -Command" ] || exit 1
+result=$(CODEX_HOME="$HOME/probe" codex features list) || exit 0
+printf '%s\n' "$result"
+MOCK
+chmod +x "$scratch/pwsh"
 
 for platform in unix windows; do
     for stage in experimental stable removed failed; do
