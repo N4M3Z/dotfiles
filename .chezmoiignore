@@ -52,6 +52,7 @@ Library
 .local/bin/zed
 .local/bin/zed-*
 .local/bin/tmux-*
+.local/bin/chrome-headless
 .local/bin/claude-revive
 .local/bin/git-ssh-sign-macos
 .local/bin/lint-notes
