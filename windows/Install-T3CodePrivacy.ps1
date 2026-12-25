@@ -58,26 +58,20 @@ $ErrorActionPreference = 'Stop'
 
 # The managed policy. T3 Code refuses to start when a machine has both a policy file and a
 # registry policy, so this script uses the file only. Each setting names one value by its path
-# and never a whole object: T3 Code refuses a value that is an object after a build adds a
-# field to that object.
+# and never a whole object: an older T3 Code build refuses an object after the build adds a
+# field to that object (docs/decisions/DOT-0009).
 $policy = @'
 {
   "schemaVersion": 1,
   "organization": "N4M3Z",
   "settings": {
-    "agentFeedback.mode": { "value": "off", "locked": true },
     "defaultRuntimeMode": { "value": "auto", "locked": false },
-    "cloudSpeechCredentials.openai": { "value": "", "locked": true },
-    "cloudSpeechCredentials.xai": { "value": "", "locked": true },
-    "cloudSpeechCredentials.openrouter": { "value": "", "locked": true },
-    "enableProviderUpdateChecks": { "value": false, "locked": true },
-    "guestSharingEnabled": { "value": false, "locked": true }
+    "enableProviderUpdateChecks": { "value": true, "locked": false },
+    "guestSharingEnabled": { "value": true, "locked": false }
   },
   "limits": {
-    "browserCookieImport": false,
     "connect": false,
-    "telemetry": false,
-    "webhookTasks": false
+    "telemetry": false
   }
 }
 '@

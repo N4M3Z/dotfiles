@@ -4,19 +4,13 @@
       "schemaVersion": 1,
       "organization": "N4M3Z",
       "settings": {
-        "agentFeedback.mode": { "value": "off", "locked": true },
         "defaultRuntimeMode": { "value": "auto", "locked": false },
-        "cloudSpeechCredentials.openai": { "value": "", "locked": true },
-        "cloudSpeechCredentials.xai": { "value": "", "locked": true },
-        "cloudSpeechCredentials.openrouter": { "value": "", "locked": true },
-        "enableProviderUpdateChecks": { "value": false, "locked": true },
-        "guestSharingEnabled": { "value": false, "locked": true }
+        "enableProviderUpdateChecks": { "value": true, "locked": false },
+        "guestSharingEnabled": { "value": true, "locked": false }
       },
       "limits": {
-        "browserCookieImport": false,
         "connect": false,
-        "telemetry": false,
-        "webhookTasks": false
+        "telemetry": false
       }
     }
   }

@@ -5,13 +5,12 @@
 # The T3 Code server reads the policy at start. With "telemetry": false, the server and the
 # desktop app send no product events (ingest.t3.codes) and no relay traces (Axiom). An
 # environment variable cannot turn them back on. With "connect": false, T3 Connect stays off.
-# The policy also turns off webhook tasks and browser cookie import. It locks T3 agent feedback,
-# guest sharing and provider update checks off, and keeps the openai, xai and openrouter speech
-# keys empty. The elevenlabs speech key has no lock yet (DOT-0009). The policy does not control
-# the feedback channels of the harnesses that T3 Code starts.
-# Each setting names one value by its path (agentFeedback.mode), never a whole object. T3 Code
-# compares each value in the policy with what its own settings give back. After a build adds a
-# field to an object, the server refuses a value that is that object, and does not start.
+# These two limits are the only locks. The settings in the policy are defaults that each user can
+# change (DOT-0009). The telemetry limit also stops the delivery of T3 agent feedback. The policy
+# does not control the feedback channels of the harnesses that T3 Code starts.
+# Each setting names one value by its path (defaultRuntimeMode), never a whole object. A 0.1.15
+# build refused an object after it added a field to that object, and did not start. Build 0.1.18
+# accepts such an object, but a machine can still keep an older build (DOT-0009).
 # The file on disk does not prove what a running server loaded: restart T3 Code, then run
 # `t3 policy show`.
 # Policy data: .chezmoidata/t3code.json. Windows machines: docs/decisions/DOT-0009.
