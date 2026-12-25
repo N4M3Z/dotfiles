@@ -18,6 +18,47 @@
 {{- /* This repository is public, so it does not record where the private folder lives. Codex takes no wildcard here, so the path is found at render time. */ -}}
 {{- $dotfilesPrivate := glob "Developer/*/dotfiles-private" | first | default "dotfiles-private" -}}
 {{- $codex := deepCopy .harness.codex -}}
+{{- /*
+  A named profile alone can leave direct connections open. The proxy also
+  covers app-server turns that select their own sandbox. Keep both sets of
+  rules identical. Without proxy support, keep the command network closed.
+*/ -}}
+{{- $network := $codex.permissions.Nexus.network -}}
+{{- $binary := lookPath "codex" -}}
+{{- $available := "" -}}
+{{- if $binary -}}
+{{-   if eq .chezmoi.os "windows" -}}
+{{-     with $pwsh := lookPath "pwsh" -}}
+{{-       $available = output $pwsh "-NoProfile" "-NonInteractive" "-Command" `
+  $ErrorActionPreference = 'Stop'
+  $env:CODEX_HOME = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString())
+  [void][IO.Directory]::CreateDirectory($env:CODEX_HOME)
+  try {
+    Set-Location -LiteralPath $env:CODEX_HOME
+    $result = & codex features list 2>$null
+    if ($LASTEXITCODE -eq 0) { $result }
+  } finally {
+    Set-Location -LiteralPath ([IO.Path]::GetTempPath())
+    [IO.Directory]::Delete($env:CODEX_HOME, $true)
+  }
+  exit 0` -}}
+{{-     end -}}
+{{-   else -}}
+{{-     $available = output "/bin/sh" "-c" `
+  scratch=$(mktemp -d) || exit 1
+  trap 'rm -rf "$scratch"' EXIT
+  result=$(cd "$scratch" && CODEX_HOME="$scratch" "$1" features list 2>/dev/null) || exit 0
+  printf '%s\n' "$result"` "codex-probe" $binary -}}
+{{-   end -}}
+{{- end -}}
+{{- if regexMatch "(?m)^network_proxy[ \\t]+(experimental|stable|beta|under development)[ \\t]+" $available -}}
+{{-   $features := get $codex "features" | default dict -}}
+{{-   $_ := set $features "network_proxy" (deepCopy $network) -}}
+{{-   $_ := set $codex "features" $features -}}
+{{- else -}}
+{{-   $_ := set $network "enabled" false -}}
+{{-   $_ := set $network "allow_local_binding" false -}}
+{{- end -}}
 {{- $_ := set $codex "auto_review" (dict "policy" (printf "%s\n" (join "\n" $lines))) -}}
 {{- /* Codex expands ~ in a permission path. It passes a command argument and an environment value on as written, so the policy data writes ~/ there and the home folder is filled in at render time. */ -}}
 {{- $home := .chezmoi.homeDir -}}

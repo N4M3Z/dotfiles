@@ -88,11 +88,12 @@ case "${profile}" in
         ;;
 esac
 
-if jq -e '.ui.permission_mode == "auto" and .auto_mode.enabled == true' \
+if jq -e '.ui.permission_mode == "ask" and .default_auto_mode == false
+    and .sandbox.auto_allow_bash == false and (.permission.ask | index("Bash(*)") != null)' \
         "${WORKDIR}/grok.json" > /dev/null; then
-    echo "ok grok starts in auto mode"
+    echo "ok grok asks before shell commands"
 else
-    echo "FAIL grok does not start in auto mode"
+    echo "FAIL grok can run shell commands without asking"
     failures=$((failures + 1))
 fi
 

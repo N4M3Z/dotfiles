@@ -27,5 +27,6 @@ DESIRED
 printf '%s\n' "$desired" | jq --argjson live "$live" '
     . + {hooks: (($live.hooks // {})
         | walk(if type == "string" then sub("/\\.sd/hook "; "/.config/just/hook ") else . end))}
-    + ($live | {model, outputStyle} | with_entries(select(.value != null)))'
+    + ($live | {model, outputStyle} | with_entries(select(.value != null)))
+    | .permissions.ask = ((.permissions.ask + [(.sandbox.excludedCommands // [])[] | "Bash(\(.))"]) | unique)'
 {{ end -}}

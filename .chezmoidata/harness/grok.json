@@ -6,13 +6,13 @@
         "auto_allow_bash": false
       },
       "ui": {
-        "permission_mode": "auto",
+        "permission_mode": "ask",
         "yolo": false
       },
       "auto_mode": {
         "enabled": true
       },
-      "default_auto_mode": true,
+      "default_auto_mode": false,
       "compat": {
         "cursor": {
           "hooks": false
@@ -65,6 +65,7 @@
         "auto_update": false
       },
       "permission": {
+        "ask": ["Bash(*)"],
         "deny": [
           "Bash(open *Finder*)",
           "Bash(osascript *Finder*)",

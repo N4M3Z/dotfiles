@@ -4,7 +4,7 @@
   1. The old workspace-local permission profile folds into Nexus, and the
      profile, sandbox_mode and sandbox_workspace_write keys go.
   2. The policy deep-merges over the result and owns
-     permissions.Nexus.filesystem outright.
+     the filesystem, network and proxy rules outright.
   3. A stale gbrain server goes.
   4. Hook tables go (hooks live in ~/.codex/hooks.json), and hooks.state keeps
      only the trust records that still point at a hook. Codex on Windows may
@@ -42,6 +42,14 @@
 {{- /* 2 */ -}}
 {{- $config = fromJson (includeTemplate "harness/deep-merge" (dict "a" $config "b" $policy)) -}}
 {{- $_ := set $config.permissions.Nexus "filesystem" (dig "permissions" "Nexus" "filesystem" nil $policy) -}}
+{{- $_ := set $config.permissions.Nexus "network" $policy.permissions.Nexus.network -}}
+{{- with dig "features" "network_proxy" nil $policy -}}
+{{-   $_ := set $config.features "network_proxy" . -}}
+{{- else -}}
+{{- if kindIs "map" (get $config "features") -}}
+{{-   $_ := unset $config.features "network_proxy" -}}
+{{- end -}}
+{{- end -}}
 {{- /* Codex on Windows refuses a path that starts with / ("must be absolute"). Those rules name macOS places (/Volumes, /opt/homebrew) that Windows does not have. */ -}}
 {{- $filesystem := $config.permissions.Nexus.filesystem -}}
 {{- if kindIs "map" $filesystem }}{{ range $key, $_ := $filesystem }}{{ if hasPrefix "/" $key }}{{ $_ := unset $filesystem $key }}{{ end }}{{ end }}{{ end -}}

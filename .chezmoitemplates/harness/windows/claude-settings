@@ -37,6 +37,9 @@
 {{- if regexMatch `^[A-Za-z]:` $devRoot }}{{ $ruleRoot = printf "//%s%s" (lower (substr 0 1 $devRoot)) (substr 2 (len $devRoot) $devRoot) }}{{ end -}}
 {{- $permissions := get $config "permissions" -}}
 {{- if kindIs "map" $permissions -}}
+{{- /* Native Windows has no command sandbox. Ask before either shell runs. */ -}}
+{{-   $_ := set $permissions "defaultMode" "default" -}}
+{{-   $_ := set $permissions "ask" (uniq (concat $permissions.ask (list "Bash" "PowerShell"))) -}}
 {{-   range $kind := list "deny" "ask" -}}
 {{-     with get $permissions $kind -}}
 {{-       $_ := set $permissions $kind (includeTemplate "harness/windows/home-wide" (dict "rules" . "home" "~" "root" $ruleRoot) | fromJson) -}}
