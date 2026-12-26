@@ -1,0 +1,55 @@
+#!/bin/sh
+set -eu
+
+usage() {
+    printf '%s\n' \
+        "just -g prose open FILE_OR_FOLDER" \
+        "just -g prose vale FILE" \
+        "just -g prose ai-tells FILE" \
+        "just -g prose check FILE" \
+        "just -g prose doctor" \
+        "just -g prose setup [STUDIO_PACKAGE]  (preview only)"
+}
+
+case ${1:-} in
+    ""|-h|--help|help) usage; exit 0 ;;
+    doctor) [ "$#" = 1 ] || { usage >&2; exit 2; } ;;
+    setup) [ "$#" -le 2 ] || { usage >&2; exit 2; } ;;
+    open|vale|ai-tells|check)
+        [ "$#" = 2 ] && [ -n "$2" ] && [ ! -L "$2" ] || { usage >&2; exit 2; }
+        if [ "$1" != open ] || [ ! -d "$2" ]; then
+            case "$2" in
+                *.[Mm][Dd]|*.[Mm][Aa][Rr][Kk][Dd][Oo][Ww][Nn]) [ -f "$2" ] || { usage >&2; exit 2; } ;;
+                *) usage >&2; exit 2 ;;
+            esac
+        fi
+        case "$2" in
+            /*) target=$2 ;;
+            *) target=$PWD/$2 ;;
+        esac
+        ;;
+    *) usage >&2; exit 2 ;;
+esac
+command -v rune >/dev/null 2>&1 || { echo "Install Rune to use Markdown Studio." >&2; exit 127; }
+case "$1" in
+    doctor) exec rune studio doctor ;;
+    setup)
+        if [ "$#" = 2 ]; then
+            exec rune install --studio-only --dry-run --studio-source "$2"
+        fi
+        exec rune install --studio-only --dry-run
+        ;;
+    vale) exec rune studio vale "$target" ;;
+    ai-tells) exec rune studio vale "$target" --ai-tells ;;
+    check) exec rune studio check "$target" --vale ;;
+    open)
+        if [ "$(uname -s)" = Darwin ]; then
+            for root in "$HOME" ""; do
+                if [ -x "$root/Applications/Markdown Studio.app/Contents/MacOS/MarkdownStudio" ]; then
+                    exec rune studio desktop "$target"
+                fi
+            done
+        fi
+        exec rune studio open "$target"
+        ;;
+esac

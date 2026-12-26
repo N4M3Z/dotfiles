@@ -34,6 +34,11 @@ mod zed
 hook *args:
     @exec "{{ source_directory() }}/hook" "$@"
 
+[doc("Open Markdown Studio, check prose with Vale or preview session setup")]
+[no-cd]
+prose *args:
+    @exec "{{ source_directory() }}/prose" "$@"
+
 # tealdeer pages, --list with no arguments
 [no-cd]
 tldr *args:

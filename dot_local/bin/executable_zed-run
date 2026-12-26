@@ -7,6 +7,10 @@
 # Source of truth: chezmoi dot_local/bin/executable_zed-run.
 action="$1"
 case "$action" in
+    prose-open|prose-vale|prose-ai-tells)
+        [ -f "$ZED_FILE" ] || { echo "Save a Markdown file first." >&2; exit 2; }
+        exec "$HOME/.config/just/prose" "${action#prose-}" "$ZED_FILE"
+        ;;
     tuicr-file)
         exec tuicr --file "$ZED_FILE"
         ;;

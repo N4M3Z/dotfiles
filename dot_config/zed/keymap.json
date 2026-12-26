@@ -64,6 +64,9 @@
             "space c": ["task::Spawn", { "task_name": "Shellcheck current file" }],
             "space s g": ["task::Spawn", { "task_name": "Scan for secrets (gitleaks)" }],
             "space m g": ["task::Spawn", { "task_name": "Render markdown (glow)", "reveal_target": "center" }],
+            "space m s": ["task::Spawn", { "task_name": "Open in Markdown Studio" }],
+            "space m v": ["task::Spawn", { "task_name": "Check prose with Vale" }],
+            "space m a": ["task::Spawn", { "task_name": "Check AI Tells with Vale" }],
             "space k": ["task::Spawn", { "task_name": "Recall selection (memex)", "reveal_target": "center" }]
         }
     },

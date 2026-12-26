@@ -88,6 +88,25 @@
         "reveal": "always"
     },
     {
+        "label": "Open in Markdown Studio",
+        "command": "zed-run",
+        "args": ["prose-open"],
+        "reveal": "always",
+        "use_new_terminal": true
+    },
+    {
+        "label": "Check prose with Vale",
+        "command": "zed-run",
+        "args": ["prose-vale"],
+        "reveal": "always"
+    },
+    {
+        "label": "Check AI Tells with Vale",
+        "command": "zed-run",
+        "args": ["prose-ai-tells"],
+        "reveal": "always"
+    },
+    {
         // Render the current markdown file in glow's pager, styled like the
         // rune TUI's markdown view (~/.config/glow/rune.json: dark, zero
         // document margin, banner h1). Bound to `space m g`.
