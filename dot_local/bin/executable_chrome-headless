@@ -1,0 +1,56 @@
+#!/bin/sh
+# chrome-headless: run headless Chromium inside the Claude Code command sandbox,
+# to dump a page's DOM or take a screenshot of it.
+#
+# Google Chrome does not start in that sandbox. Its profile lock binds a Unix
+# socket in the macOS user temp folder, and its helper processes register Mach
+# services. The sandbox denies both, and Claude Code has no setting that
+# allows a Mach service registration. Playwright's chrome-headless-shell has no
+# profile lock, and --single-process keeps it from starting helpers, so it runs
+# with the sandbox as it is (probed on build 1255 and Claude Code 2.1.333,
+# 2026-12-08).
+#
+# Usage: chrome-headless [chromium flags] <url>
+#   chrome-headless --dump-dom file:///path/page.html
+#   chrome-headless --window-size=728,2000 --screenshot=/path/page.png file:///path/page.html
+#
+# CHROME_HEADLESS_SHELL names the binary. Without it, the script takes the
+# newest build under PLAYWRIGHT_BROWSERS_PATH, by default
+# ~/Library/Caches/ms-playwright on macOS and ~/.cache/ms-playwright elsewhere.
+# Install a build with `npx playwright install chromium-headless-shell`.
+#
+# Exit 64 with no argument, 69 when no binary is found, and the browser's exit
+# status otherwise.
+set -u
+
+if [ $# -eq 0 ]; then
+    echo 'usage: chrome-headless [chromium flags] <url>' >&2
+    exit 64
+fi
+
+shell=${CHROME_HEADLESS_SHELL:-}
+if [ -z "$shell" ]; then
+    if [ "$(uname -s)" = Darwin ]; then
+        root=${PLAYWRIGHT_BROWSERS_PATH:-$HOME/Library/Caches/ms-playwright}
+    else
+        root=${PLAYWRIGHT_BROWSERS_PATH:-$HOME/.cache/ms-playwright}
+    fi
+    # Build numbers compare as numbers, so build 1255 wins over build 999.
+    newest=-1
+    for build in "$root"/chromium_headless_shell-*; do
+        number=${build##*-}
+        case $number in '' | *[!0-9]*) continue ;; esac
+        for candidate in "$build"/chrome-headless-shell-*/chrome-headless-shell; do
+            if [ -x "$candidate" ] && [ "$number" -gt "$newest" ]; then
+                newest=$number
+                shell=$candidate
+            fi
+        done
+    done
+fi
+if [ -z "$shell" ] || [ ! -x "$shell" ]; then
+    echo 'chrome-headless: no chrome-headless-shell found. Install one with: npx playwright install chromium-headless-shell. Or set CHROME_HEADLESS_SHELL.' >&2
+    exit 69
+fi
+
+exec "$shell" --single-process --disable-gpu "$@"
