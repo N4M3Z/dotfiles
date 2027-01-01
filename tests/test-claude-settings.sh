@@ -45,4 +45,56 @@ for live in '' '{"env": {"CLAUDE_CODE_SUBPROCESS_ENV_SCRUB": "1"}}'; do
     fi
 done
 
+printf '' | bash "${WORKDIR}/modify.sh" > "${WORKDIR}/settings.json" || exit 1
+
+matches() {
+    jq -r "$1" "${WORKDIR}/settings.json" | while IFS= read -r pattern; do
+        regex=$(printf '%s' "${pattern}" | sed -e 's/[][\.^$+?(){}|]/\\&/g' -e 's/\*/.*/g')
+        if grep -Eqx -- "${regex}" <<< "$2"; then
+            echo yes
+            break
+        fi
+    done
+}
+ASKS='.permissions.ask[] | select(startswith("Bash(")) | .[5:-1]'
+EXCLUSIONS='.sandbox.excludedCommands[]'
+
+while IFS='|' read -r want command_text; do
+    asks=$(matches "${ASKS}" "${command_text}")
+    excluded=$(matches "${EXCLUSIONS}" "${command_text}")
+    if [[ "${asks:-no} ${excluded:-no}" == "${want} ${want}" ]]; then
+        echo "PASS: asks and leaves the sandbox: ${want}: ${command_text}"
+    else
+        echo "FAIL: asks: ${asks:-no}, leaves the sandbox: ${excluded:-no}, want ${want}: ${command_text}"
+        failures=$((failures + 1))
+    fi
+done <<CASES
+yes|rune install
+yes|rtk rune install
+yes|rune install --target .
+yes|rune install --source ~/Developer/deck --target=. --force
+yes|rune install --target \$HOME/
+yes|rune install --target "\$HOME/" --force
+yes|rune install --target \${HOME}
+yes|rune install --target "\${HOME}"
+yes|rune install --target ${HOME}/
+yes|rune install --target="${HOME}"
+no|rune install --target /tmp/claude/x --source .
+no|rune install --target ./out
+no|rune install --target "\${HOME}/Developer/project"
+no|rune install --source ~/Developer/deck --target /tmp/claude/x
+no|rune install --target /tmp/claude/x --source ~/Developer/deck
+no|rtk rune install --target ~/Developer/project --provider claude
+no|rune install --target \$HOME/Developer/project
+no|rune install --target "\$HOME/Developer/project"
+no|rune install --target ${HOME}/Developer/project
+yes|rune install --target ~
+yes|rune install --source runes/core --target ~/ --force
+yes|rune install --target=~ --dry-run
+yes|rtk rune install --target \$HOME
+yes|rune install --target "\$HOME" --provider codex
+yes|rune install --source runes/core --target ${HOME}
+yes|rune deploy --target /tmp/claude/x
+CASES
+
 exit $(( failures > 0 ))

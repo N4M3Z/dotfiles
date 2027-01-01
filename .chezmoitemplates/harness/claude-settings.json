@@ -19,7 +19,38 @@
   the write forms asking here.
 */ -}}
 {{- $ghApi := list "Bash(gh api *)" "Bash(rtk gh api *)" "Bash(rtk proxy gh api *)" -}}
-{{- $permissions := merge (dict "deny" (append $harness.permissions.deny "Read(~/.config/agent-gh/**)") "allow" (concat $harness.permissions.allow $ghApi)) $harness.permissions -}}
+{{- /*
+  `rune install` asks and leaves the sandbox only when it writes to the home
+  folder or to the current folder. Claude Code blocks sandboxed writes to
+  .claude/skills and .claude/agents in a session's own folders, and no setting
+  opens them:
+  https://code.claude.com/docs/en/sandbox-reference#protected-paths
+  An install into any other folder runs in the sandbox, which also blocks the
+  first try of a home install spelled another way. The shared ask list keeps
+  every install asking in Muse Code, which reads it too. Ask rules apply to
+  sandboxed commands:
+  https://code.claude.com/docs/en/permissions#how-permissions-interact-with-sandboxing
+  Exclusions use the same patterns as Bash rules:
+  https://code.claude.com/docs/en/settings-reference#sandbox-excludedcommands
+*/ -}}
+{{- $targets := list "--target ." "--target=." -}}
+{{- range $home := list "~" "$HOME" "${HOME}" .chezmoi.homeDir -}}
+  {{- range $end := list "" "/" "\"" "/\"" -}}
+    {{- $targets = append $targets (printf "--target*%s%s" $home $end) -}}
+  {{- end -}}
+{{- end -}}
+{{- $askedInstalls := list "rune install" "rtk rune install" -}}
+{{- range $command := list "rune install" "rtk rune install" -}}
+  {{- range $target := $targets -}}
+    {{- $askedInstalls = append $askedInstalls (printf "%s *%s" $command $target) -}}
+    {{- $askedInstalls = append $askedInstalls (printf "%s *%s *" $command $target) -}}
+  {{- end -}}
+{{- end -}}
+{{- $ask := without $harness.permissions.ask "Bash(rune install)" "Bash(rune install *)" "Bash(rtk rune install)" "Bash(rtk rune install *)" -}}
+{{- range $askedInstalls -}}
+  {{- $ask = append $ask (printf "Bash(%s)" .) -}}
+{{- end -}}
+{{- $permissions := merge (dict "deny" (append $harness.permissions.deny "Read(~/.config/agent-gh/**)") "allow" (concat $harness.permissions.allow $ghApi) "ask" $ask) $harness.permissions -}}
 {{- /* This repository is public, so it does not record where the private folder lives. It is found at render time. */ -}}
 {{- $dotfilesPrivate := glob "Developer/*/dotfiles-private" | first | default "dotfiles-private" -}}
 {
@@ -434,8 +465,11 @@
       start harnesses, and a child inherits this sandbox: codex fails its
       app-server, grok fails its own Seatbelt sandbox, and agy cannot read its
       keychain login. `launch` starts an interactive harness. `sign` needs gpg
-      and ~/.gnupg. `install`, `deploy`, `clean`, and `repair` write the
-      harness homes. Every other rune command runs sandboxed, so
+      and ~/.gnupg. `deploy`, `clean`, and `repair` write the harness homes,
+      and some `install` targets need the same ($askedInstalls at the top of
+      this file, with its sources:
+      https://code.claude.com/docs/en/settings-reference#sandbox-excludedcommands).
+      Every other rune command runs sandboxed, so
       autoAllowBashIfSandboxed lets it through without a prompt (probed: spec
       validate, config path, proof --check, and --version). A direct `codex` or
       `grok` call fails its nested sandbox here and comes back as an
@@ -460,10 +494,9 @@
       "rtk rune sign",
       "rune sign *",
       "rtk rune sign *",
-      "rune install",
-      "rtk rune install",
-      "rune install *",
-      "rtk rune install *",
+      {{- range $askedInstalls }}
+      {{ . | toJson }},
+      {{- end }}
       "rune deploy",
       "rtk rune deploy",
       "rune deploy *",
